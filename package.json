@@ -1,0 +1,1 @@
+{ "name": "yu-er-ji-lu-reminder", "private": true, "type": "module", "dependencies": { "web-push": "^3.6.7" } }

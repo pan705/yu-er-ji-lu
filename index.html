@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="育兒記錄">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#2f7d6b">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:,">
 <title>育兒記錄</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -100,6 +101,7 @@ a{color:var(--pri)}
 "use strict";
 var SUPA_URL="https://tnabttwukwoamewkcidk.supabase.co";
 var SUPA_KEY="sb_publishable_8a_6F6mTrnCi4E7_5AV9XA_CPL18Hdj";
+var VAPID_PUBLIC_KEY="BEypQQhlMIAuVW3xe1MAHZbDERSNXK2xIGZ921fRsKawBIvCUqJPZeo_1BHaJiMiFsHgY4MWxJ_MzIw9jFCD3OM";
 var sb=null;
 try{ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); }catch(e){}
 
@@ -108,7 +110,8 @@ var S={
   view:"home", caregiver:localStorage.getItem("caregiver")||"爸爸",
   unit:localStorage.getItem("unit")||"kg", dark:localStorage.getItem("dark"),
   filterType:"all", filterDate:"", growthTab:"weight", memTab:"all",
-  authMode:"login", loading:true, dueNotifiedFor:null, reloadTimer:null
+  authMode:"login", loading:true, dueNotifiedFor:null, reloadTimer:null,
+  pushStatus:"unknown", pushMsg:""
 };
 if(S.dark==="1"||(S.dark===null&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches))document.body.classList.add("dark");
 
@@ -231,7 +234,8 @@ function bottomNav(){
   return '<nav class="bottom">'+items.map(function(i){return '<button data-view="'+i[0]+'" class="'+(S.view===i[0]?"on":"")+'">'+navIcon(i[2])+i[1]+'</button>';}).join("")+'</nav>';
 }
 function bindCommon(){
-  document.querySelectorAll("[data-care]").forEach(function(b){b.onclick=function(){S.caregiver=b.dataset.care;localStorage.setItem("caregiver",S.caregiver);render();};});
+  document.querySelectorAll("[data-care]").forEach(function(b){b.onclick=function(){S.caregiver=b.dataset.care;localStorage.setItem("caregiver",S.caregiver);render();
+    if(S.pushStatus==="on"&&pushSupported())navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){if(sub)return savePushSubscription(sub);}).catch(function(e){console.error(e);});};});
   document.querySelectorAll("[data-view]").forEach(function(b){b.onclick=function(){S.view=b.dataset.view;render();window.scrollTo(0,0);};});
   var d=$("darkBtn");if(d)d.onclick=function(){document.body.classList.toggle("dark");localStorage.setItem("dark",document.body.classList.contains("dark")?"1":"0");render();};
 }
@@ -340,11 +344,20 @@ function homeView(){
   var recent=S.events.slice(0,6);
   h+='<div class="card"><h2>最近記錄</h2>'+(recent.length?recent.map(evtRow).join(""):'<div class="empty">未有記錄，撳上面大掣開始記第一筆。</div>')+'</div>';
 
+  var pushOn=S.pushStatus==="on";
+  var pushBtnText=pushOn?"推播提醒已開啟 ✓":S.pushStatus==="checking"?"檢查推播狀態中…":"開啟餵奶推播提醒";
+  var pushStatusText="";
+  if(pushOn)pushStatusText="呢部手機已訂閱推播（"+S.caregiver+"），到餵奶時間閂咗頁／鎖屏都會彈通知。爸爸媽媽兩部手機要各自開一次。";
+  else if(S.pushStatus==="unsupported")pushStatusText="呢個瀏覽器而家開唔到推播。iPhone 請先喺 Safari 撳分享掣「加入主畫面」，再由主畫面圖示開啟呢頁，先可以開推播（要 iOS 16.4 或以上）。";
+  else if(S.pushStatus==="denied")pushStatusText="通知權限已被拒絕，所以開唔到推播。請去手機「設定 → 通知 → 育兒記錄」允許通知（Android／Chrome 就去瀏覽器嘅網站設定允許通知），再返嚟撳多次上面個掣。";
+  else if(S.pushStatus==="error")pushStatusText="開啟推播失敗："+(S.pushMsg||"未知錯誤")+"。請檢查網絡後再撳多次。";
+  else if(S.pushStatus==="off")pushStatusText="推播提醒未開啟。撳上面個掣、允許通知，之後閂咗頁都收到餵奶提醒。";
   h+='<div class="card"><h2>設定</h2><div class="row"><button class="btn ghost" id="editProfile">寶寶資料</button>'+
     '<button class="btn ghost" id="unitBtn">體重單位：'+(S.unit==="kg"?"公斤":"磅")+'</button></div>'+
-    '<div style="height:10px"></div><div class="row"><button class="btn ghost" id="notifyBtn">開啟餵奶通知</button>'+
-    '<button class="btn danger" id="logoutBtn">登出（'+esc(S.user.email||"")+'）</button></div>'+
-    '<p class="sub" style="margin:10px 0 0">提醒說明：開住呢頁時，到餵奶時間會閃爍橫額、響聲同彈瀏覽器通知；閂咗頁就唔會背景推播，夜晚建議另外 set 鬧鐘。可以將呢頁「加入主畫面」當 app 用。</p></div>';
+    '<div style="height:10px"></div><button class="btn'+(pushOn?" ghost":"")+'" id="notifyBtn"'+(pushOn||S.pushStatus==="checking"?" disabled":"")+'>'+pushBtnText+'</button>'+
+    (pushStatusText?'<p class="sub" style="margin:10px 0 0">'+esc(pushStatusText)+'</p>':"")+
+    '<div style="height:10px"></div><button class="btn danger" id="logoutBtn">登出（'+esc(S.user.email||"")+'）</button>'+
+    '<p class="sub" style="margin:10px 0 0">提醒說明：'+(pushOn?"推播已開啟，就算閂咗頁，到餵奶時間都會彈通知；開住呢頁時亦會閃爍橫額同響聲。":"未開推播之前，只限開住呢頁先會閃爍橫額、響聲同彈通知，閂咗頁就收唔到；開咗推播先閂頁都收到。")+'</p></div>';
   return h;
 }
 function evtDetail(e){
@@ -617,9 +630,11 @@ function bindView(){
   var ep=$("editProfile");if(ep)ep.onclick=function(){openSheet('<h2>寶寶資料</h2>'+profileForm(S.profile)+'<div style="height:10px"></div><button class="btn ghost" data-close>取消</button>');bindProfileForm();};
   var ub=$("unitBtn");if(ub)ub.onclick=function(){S.unit=S.unit==="kg"?"lb":"kg";localStorage.setItem("unit",S.unit);render();};
   var lo=$("logoutBtn");if(lo)lo.onclick=async function(){await sb.auth.signOut();};
-  var nb=$("notifyBtn");if(nb)nb.onclick=function(){
-    if(!("Notification"in window)){toast("呢個瀏覽器唔支援通知");return;}
-    Notification.requestPermission().then(function(p){toast(p==="granted"?"通知已開啟（開住頁先收到）":"未開啟通知");});};
+  var nb=$("notifyBtn");
+  if(nb){
+    if(S.pushStatus==="unknown")refreshPushStatus();
+    nb.onclick=function(){enablePush(nb);};
+  }
   document.querySelectorAll("[data-ft]").forEach(function(b){b.onclick=function(){S.filterType=b.dataset.ft;render();};});
   var fd=$("filterDate");if(fd)fd.onchange=function(){S.filterDate=fd.value;render();};
   document.querySelectorAll("[data-gt]").forEach(function(b){b.onclick=function(){S.growthTab=b.dataset.gt;render();};});
@@ -653,6 +668,73 @@ function bindView(){
   };
 }
 
+/* ---------- web push ---------- */
+function urlBase64ToUint8Array(base64String){
+  var padding="=".repeat((4-base64String.length%4)%4);
+  var base64=(base64String+padding).replace(/-/g,"+").replace(/_/g,"/");
+  var raw=window.atob(base64);
+  var output=new Uint8Array(raw.length);
+  for(var i=0;i<raw.length;i++)output[i]=raw.charCodeAt(i);
+  return output;
+}
+function pushSupported(){
+  return "serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+}
+async function savePushSubscription(sub){
+  var r=await sb.from("push_subscriptions").upsert(
+    {endpoint:sub.endpoint,subscription:sub.toJSON(),caregiver:S.caregiver},
+    {onConflict:"endpoint"});
+  if(r.error)throw r.error;
+}
+async function refreshPushStatus(){
+  if(S._pushChecking)return;
+  if(!pushSupported()){S.pushStatus="unsupported";render();return;}
+  if(Notification.permission==="denied"){S.pushStatus="denied";render();return;}
+  if(Notification.permission!=="granted"){S.pushStatus="off";render();return;}
+  S._pushChecking=true;S.pushStatus="checking";
+  try{
+    var reg=await navigator.serviceWorker.register("sw.js");
+    reg=await navigator.serviceWorker.ready;
+    var sub=await reg.pushManager.getSubscription();
+    if(sub){
+      /* keep the stored row in step (caregiver / endpoint) */
+      try{await savePushSubscription(sub);}catch(e){console.error(e);}
+      S.pushStatus="on";
+    }else S.pushStatus="off";
+  }catch(e){console.error(e);S.pushStatus="off";}
+  S._pushChecking=false;render();
+}
+async function enablePush(btn){
+  if(!pushSupported()){S.pushStatus="unsupported";render();return;}
+  if(btn){btn.disabled=true;btn.textContent="開啟緊推播…";}
+  try{
+    var perm=await Notification.requestPermission();
+    if(perm==="denied"){S.pushStatus="denied";render();return;}
+    if(perm!=="granted"){S.pushStatus="off";toast("未允許通知，推播未開啟");render();return;}
+    var reg=await navigator.serviceWorker.register("sw.js");
+    reg=await navigator.serviceWorker.ready;
+    var sub=await reg.pushManager.getSubscription();
+    if(!sub){
+      try{
+        sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)});
+      }catch(e){
+        /* an old subscription with a different key blocks subscribing: drop it and retry once */
+        var stale=await reg.pushManager.getSubscription();
+        if(!stale)throw e;
+        await stale.unsubscribe();
+        sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)});
+      }
+    }
+    await savePushSubscription(sub);
+    S.pushStatus="on";S.pushMsg="";
+    toast("推播提醒已開啟，閂咗頁都收到");
+  }catch(e){
+    console.error(e);
+    S.pushStatus="error";S.pushMsg=(e&&e.message)||String(e);
+  }
+  render();
+}
+
 /* ---------- tick: countdown, elapsed, due alert ---------- */
 function beep(){try{var ctx=new (window.AudioContext||window.webkitAudioContext)();[0,0.35,0.7].forEach(function(t){
   var o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;o.connect(g);g.connect(ctx.destination);
@@ -666,8 +748,12 @@ setInterval(function(){
     cd.textContent=diff>0?"仲有 "+durText(diff/60000):"已到時間！";}
   if(nf&&Date.now()>=nf.at&&S.dueNotifiedFor!==nf.last.id){
     S.dueNotifiedFor=nf.last.id;beep();
-    if("Notification"in window&&Notification.permission==="granted")
-      new Notification("到餵奶時間啦",{body:"上次飲奶係 "+fmtTime(nf.last.occurred_at)});
+    /* when push is on, the server push covers this; avoid a duplicate */
+    if(S.pushStatus!=="on"&&"Notification"in window&&Notification.permission==="granted"){
+      var title="到餵奶時間啦",opts={body:"上次飲奶係 "+fmtTime(nf.last.occurred_at)};
+      if("serviceWorker" in navigator)navigator.serviceWorker.ready.then(function(reg){return reg.showNotification(title,opts);}).catch(function(){try{new Notification(title,opts);}catch(e){}});
+      else try{new Notification(title,opts);}catch(e){}
+    }
     if(S.view==="home")render();
   }
 },1000);
