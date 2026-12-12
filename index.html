@@ -186,7 +186,11 @@ function localInput(d){d=new Date(d);var p=function(n){return String(n).padStart
 function kgToLb(kg){return kg*2.20462;} function lbToKg(lb){return lb/2.20462;}
 function weightText(kg){if(kg==null)return"—";return S.unit==="kg"?Number(kg).toFixed(2)+" 公斤":kgToLb(kg).toFixed(1)+" 磅 ("+Number(kg).toFixed(2)+" kg)";}
 function ageDays(){if(!S.profile||!S.profile.birth_date)return null;return Math.floor((new Date(todayStr())-new Date(S.profile.birth_date))/86400000);}
-function ageText(){var d=ageDays();if(d==null)return"";if(d<30)return"出生 "+d+" 日";var m=Math.floor(d/30.44);return m+" 個月 "+Math.round(d-m*30.44)+" 日（"+d+" 日）";}
+function prematureDays(){if(!S.profile||!S.profile.birth_date||!S.profile.due_date)return 0;var d=Math.round((new Date(S.profile.due_date)-new Date(S.profile.birth_date))/86400000);return d>0?d:0;}
+function isPreterm(){return prematureDays()>0;}
+function correctedAgeDays(at){var d=ageDays();if(d==null)return null;if(at){d=Math.floor((new Date(todayStr(new Date(at)))-new Date(S.profile.birth_date))/86400000);}return d-prematureDays();}
+function correctedAgeText(days){if(days==null)return"";if(days<0)return"未到預產期，仲有 "+Math.abs(days)+" 日";var m=Math.floor(days/30.44);var rd=Math.round(days-m*30.44);if(rd>=30){m++;rd=0;}return m+" 個月 "+rd+" 日（矯正 "+Math.floor(days/7)+" 週 "+(days%7)+" 日）";}
+function ageText(){var d=ageDays();if(d==null)return"";var base;if(d<30)base="出生 "+d+" 日（D+"+d+"）";else{var m=Math.floor(d/30.44);base="實際 "+m+" 個月 "+Math.round(d-m*30.44)+" 日（D+"+d+"）";}if(isPreterm())base+=" · 矯正月齡 "+correctedAgeText(correctedAgeDays());return base;}
 function latestWeight(){var e=S.events.find(function(x){return x.type==="weight"&&x.weight_kg;});if(e)return{kg:Number(e.weight_kg),at:e.occurred_at};if(S.profile&&S.profile.birth_weight_kg)return{kg:Number(S.profile.birth_weight_kg),at:S.profile.birth_date,birth:true};return null;}
 function lastOf(type){return S.events.find(function(x){return x.type===type;});}
 function todayEvents(type){return S.events.filter(function(x){return x.type===type&&isToday(x.occurred_at);});}
@@ -205,7 +209,7 @@ var WHO={
   girl:[[31.7,34.4,36.2,37.6,38.7,39.7,40.5,42.2,43.5],[32.8,35.5,37.4,38.9,40.1,41.1,41.9,43.7,45.0],[33.9,36.5,38.3,39.5,40.6,41.5,42.2,44.0,45.0],[35.1,37.6,39.4,40.7,41.8,42.8,43.5,45.3,46.5],[36.2,38.7,40.5,41.9,43.0,44.0,44.7,46.7,48.0]]}
 };
 function interp(arr,ageM){if(ageM<=0)return arr[0];for(var i=1;i<WHO_AGES.length;i++){if(ageM<=WHO_AGES[i]){var t=(ageM-WHO_AGES[i-1])/(WHO_AGES[i]-WHO_AGES[i-1]);return arr[i-1]+(arr[i]-arr[i-1])*t;}}return arr[arr.length-1];}
-function percentileBand(kind,val,ageM){var sex=(S.profile&&S.profile.sex==="女")?"girl":"boy";var lines=WHO[kind][sex].map(function(a){return interp(a,ageM);});
+function percentileBand(kind,val,ageM){if(ageM<=0)return"未到預產期，暫未適用";var sex=(S.profile&&S.profile.sex==="女")?"girl":"boy";var lines=WHO[kind][sex].map(function(a){return interp(a,ageM);});
  if(val<lines[0])return"低過 P3，建議覆診時問醫生";if(val<lines[1])return"P3–P15 之間";if(val<=lines[3])return"P15–P85 之間（常見範圍）";if(val<=lines[4])return"P85–P97 之間";return"高過 P97，建議覆診時問醫生";}
 
 /* ---------- data ---------- */
@@ -312,6 +316,8 @@ function profileForm(p){
   return '<label>寶寶名字</label><input id="pfName" value="'+esc(p.name||"")+'" placeholder="例如：小明">'+
   '<div class="row"><div><label>出生日期</label><input id="pfBirth" type="date" value="'+esc(p.birth_date||todayStr())+'"></div>'+
   '<div><label>性別</label><select id="pfSex"><option '+(p.sex==="男"?"selected":"")+'>男</option><option '+(p.sex==="女"?"selected":"")+'>女</option></select></div></div>'+
+  '<label>預產期（早產寶寶填，計矯正月齡用；足月可留空或填出生日期）</label><input id="pfDue" type="date" value="'+esc(p.due_date||"")+'">'+
+  '<p class="sub" style="margin:6px 0 0">矯正年齡 = 實際年齡 −（預產期 − 出生日期）。生長曲線同發展評估會用矯正月齡；疫苗通常按實際出生年齡，唔用矯正月齡。</p>'+
   '<div class="row"><div><label>出生體重（公斤）</label><input id="pfBW" type="number" step="0.01" inputmode="decimal" value="'+(p.birth_weight_kg||"")+'" placeholder="3.20"></div>'+
   '<div><label>出生身高（厘米）</label><input id="pfBH" type="number" step="0.1" inputmode="decimal" value="'+(p.birth_height_cm||"")+'" placeholder="49.5"></div></div>'+
   '<label>餵奶提醒間隔（小時）</label><input id="pfInterval" type="number" step="0.5" min="1" max="8" value="'+(p.feed_interval_hours||4)+'">'+
@@ -325,6 +331,7 @@ function bindProfileForm(){
     var row={id:1,name:name,birth_date:$("pfBirth").value||null,sex:$("pfSex").value,
       birth_weight_kg:$("pfBW").value?Number($("pfBW").value):null,
       birth_height_cm:$("pfBH").value?Number($("pfBH").value):null,
+      due_date:$("pfDue").value||null,
       feed_interval_hours:Number($("pfInterval").value)||4,updated_at:new Date().toISOString()};
     var r=await sb.from("baby_profile").upsert(row);
     if(r.error){toast("儲存失敗："+r.error.message);b.disabled=false;return;}
@@ -351,6 +358,7 @@ function homeView(){
   if(nf&&Date.now()>=nf.at)h+='<div class="banner due" id="dueBanner">到餵奶時間啦！上次飲奶係 '+fmtTime(nf.last.occurred_at)+'（'+ago(nf.last.occurred_at)+'）</div>';
 
   h+='<div class="card"><h2>交更面板</h2>';
+  if(isPreterm())h+='<div class="notebox" style="margin-top:0">早產寶寶：實際 <b>D+'+ageDays()+'</b>（出生 '+ageDays()+' 日）· 矯正月齡 <b>'+correctedAgeText(correctedAgeDays())+'</b>（預產期 '+esc(S.profile.due_date)+'，早產約 '+Math.round(prematureDays()/7)+' 週）。生長曲線同發展評估用矯正月齡，唔好同足月寶寶直接比較；疫苗通常按實際出生年齡打，跟醫生／衛生所安排。以上係參考資訊，唔代替醫生判斷。</div>';
   if(ongoingSleep){
     var sleepStart=isToday(ongoingSleep.occurred_at)?fmtTime(ongoingSleep.occurred_at):fmtDT(ongoingSleep.occurred_at);
     h+='<div class="notebox" style="margin-top:0">😴 瞓緊中：由 '+sleepStart+' 開始，已瞓 <b><span data-elapsed-live="'+ongoingSleep.occurred_at+'">'+elapsedLiveText(ongoingSleep.occurred_at)+'</span></b>'+(ongoingSleep.caregiver?'（'+esc(ongoingSleep.caregiver)+' 㩒開始）':'')+'。醒咗去「記錄」頁㩒醒佢。</div>';
@@ -378,7 +386,7 @@ function homeView(){
     '<div class="big">'+lo+'–'+hi+' <span style="font-size:16px">ml / 日</span></div>'+
     '<div class="bar"><i style="width:'+pct+'%"></i><span class="mark" style="left:'+markPct+'%"></span></div>'+
     '<p style="margin:4px 0">已飲 <b>'+milk+' ml</b> · '+(milk<lo?"距離下限仲差 <b>"+(lo-milk)+" ml</b>":milk<=hi?"已入參考範圍，距離上限仲有 <b>"+(hi-milk)+" ml</b>":"已超過上限 "+(milk-hi)+" ml，留意寶寶反應")+'</p>'+
-    '<p class="sub">橙線係下限。每記一餐會即時扣減。母乳餵哺唔使夾硬追數字，以寶寶反應同體重增長為準；呢個係參考，唔代替醫生判斷。</p>';
+    '<p class="sub">橙線係下限。每記一餐會即時扣減。母乳餵哺唔使夾硬追數字，以寶寶反應同體重增長為準；呢個係參考，唔代替醫生判斷。'+(isPreterm()?'早產寶寶奶量同加奶速度跟醫生指示為準，唔好為追數字夾硬加奶。':'')+'</p>';
   }
   h+='</div>';
 
@@ -460,7 +468,8 @@ function daySummaryChips(dayStr,dayEvents){
   var chips=[];
   if(S.profile&&S.profile.birth_date){
     var d=Math.floor((new Date(dayStr)-new Date(S.profile.birth_date))/86400000);
-    if(d>=0)chips.push('<span class="sumchip"><b>D+'+d+'</b></span>');
+    if(d>=0){chips.push('<span class="sumchip"><b>D+'+d+'</b></span>');
+      if(isPreterm()){var cd=d-prematureDays();chips.push('<span class="sumchip">矯正 <b>'+(cd<0?"距預產期 "+Math.abs(cd)+" 日":Math.floor(cd/7)+" 週 "+(cd%7)+" 日")+'</b></span>');}}
   }
   var feeds=dayEvents.filter(function(e){return e.type==="feed";});
   var milk=feeds.reduce(function(s,e){return s+Number(e.amount_ml||0);},0);
@@ -541,10 +550,10 @@ function growthView(){
   var pts=[];
   S.events.filter(function(e){return e.type==="weight";}).forEach(function(e){
     var v=tab==="weight"?e.weight_kg:tab==="height"?e.height_cm:e.head_cm;
-    if(v&&S.profile.birth_date){var ageM=(new Date(e.occurred_at)-new Date(S.profile.birth_date))/86400000/30.44;pts.push({x:ageM,y:Number(v),at:e.occurred_at});}
+    if(v&&S.profile.birth_date){var ageM=((new Date(e.occurred_at)-new Date(S.profile.birth_date))/86400000-prematureDays())/30.44;pts.push({x:ageM,y:Number(v),at:e.occurred_at});}
   });
-  if(tab==="weight"&&S.profile.birth_weight_kg)pts.push({x:0,y:Number(S.profile.birth_weight_kg),at:S.profile.birth_date});
-  if(tab==="height"&&S.profile.birth_height_cm)pts.push({x:0,y:Number(S.profile.birth_height_cm),at:S.profile.birth_date});
+  if(tab==="weight"&&S.profile.birth_weight_kg)pts.push({x:-prematureDays()/30.44,y:Number(S.profile.birth_weight_kg),at:S.profile.birth_date});
+  if(tab==="height"&&S.profile.birth_height_cm)pts.push({x:-prematureDays()/30.44,y:Number(S.profile.birth_height_cm),at:S.profile.birth_date});
   pts.sort(function(a,b){return a.x-b.x;});
   var maxX=Math.max(6,Math.min(12,Math.ceil((pts.length?pts[pts.length-1].x:0)+1)));
   var allY=conf[sex].reduce(function(a,l){return a.concat(l);},[]).concat(pts.map(function(p){return p.y;}));
@@ -560,19 +569,21 @@ function growthView(){
     svg+='<path d="'+d+'" fill="none" stroke="'+colors[i]+'" stroke-width="'+(i===2?2.6:1.6)+'"/>';
     svg+='<text x="'+(W-R-2)+'" y="'+(Y(interp(line,maxX))-4)+'" font-size="11" fill="var(--mut)" text-anchor="end">'+labels[i]+'</text>';
   });
-  if(pts.length>1)svg+='<polyline points="'+pts.map(function(p){return X(Math.min(p.x,maxX)).toFixed(1)+","+Y(p.y).toFixed(1);}).join(" ")+'" fill="none" stroke="var(--acc)" stroke-width="2.4"/>';
-  pts.forEach(function(p){svg+='<circle cx="'+X(Math.min(p.x,maxX))+'" cy="'+Y(p.y)+'" r="5" fill="var(--acc)" stroke="#fff" stroke-width="1.6"/>';});
+  if(pts.length>1)svg+='<polyline points="'+pts.map(function(p){return X(Math.max(0,Math.min(p.x,maxX))).toFixed(1)+","+Y(p.y).toFixed(1);}).join(" ")+'" fill="none" stroke="var(--acc)" stroke-width="2.4"/>';
+  pts.forEach(function(p){svg+='<circle cx="'+X(Math.max(0,Math.min(p.x,maxX)))+'" cy="'+Y(p.y)+'" r="5" fill="var(--acc)" stroke="#fff" stroke-width="1.6"/>';});
   svg+='</svg>';
   var latest=pts[pts.length-1];
-  var h='<div class="card"><h2>生長曲線（'+(sex==="girl"?"女":"男")+'寶寶）</h2><div class="chips">'+
+  var h='<div class="card"><h2>生長曲線（'+(sex==="girl"?"女":"男")+'寶寶）</h2>'+(isPreterm()?'<p class="sub" style="margin:0 0 8px">以矯正月齡計算（實際 D+'+ageDays()+'，矯正月齡 '+correctedAgeText(correctedAgeDays())+'）。未到預產期嘅記錄會貼住 0 個月顯示，百分位暫未適用。</p>':'<p class="sub" style="margin:0 0 8px">以實際月齡計算。</p>')+'<div class="chips">'+
     ["weight","height","head"].map(function(k){return '<button data-gt="'+k+'" class="'+(tab===k?"on":"")+'">'+WHO[k].label+'</button>';}).join("")+'</div>'+svg+
     '<div class="legend"><span>綠線：WHO 百分位 P3–P97</span><span>橙點：寶寶記錄</span></div>';
-  if(latest)h+='<p style="margin:12px 0 0">最新'+conf.label+' <b>'+latest.y+" "+conf.unit+'</b>（'+fmtDate(latest.at)+'），約喺 <b>'+percentileBand(tab,latest.y,latest.x)+'</b>。</p>';
+  if(latest)h+='<p style="margin:12px 0 0">最新'+conf.label+' <b>'+latest.y+" "+conf.unit+'</b>（'+fmtDate(latest.at)+'）'+(latest.x<=0?'，<b>未到預產期，百分位暫未適用</b>；到預產期之後先用矯正月齡對照 WHO 曲線。':'，按矯正月齡約喺 <b>'+percentileBand(tab,latest.y,latest.x)+'</b>。')+'</p>';
   else h+='<p class="sub" style="margin:12px 0 0">未有'+conf.label+'記錄，去記錄頁撳「體重身高」記一筆就會畫到。</p>';
-  h+='<p class="sub">標準來源：WHO Child Growth Standards（2006）百分位表（約數）。P3–P97 之間涵蓋大部分健康寶寶，單一點偏離唔等於有問題，要睇趨勢。呢度係參考，唔代替醫生判斷；有疑慮覆診時問醫生。</p>'+
+  h+='<p class="sub">標準來源：WHO Child Growth Standards（2006）百分位表（約數）'+(isPreterm()?'，早產寶寶以矯正月齡對照':'')+'。P3–P97 之間涵蓋大部分健康寶寶，單一點偏離唔等於有問題，要睇趨勢。呢度係參考，唔代替醫生判斷；有疑慮覆診時問醫生。</p>'+
   '<button class="btn ghost" data-quick="weight">記錄體重／身高／頭圍</button></div>';
   var w=latestWeight();
   h+='<div class="card"><h2>奶量參考</h2>'+(w?'<p>最新體重 '+weightText(w.kg)+'，NHS 參考每日約 <b>'+Math.round(w.kg*150)+'–'+Math.round(w.kg*200)+' ml</b>（150–200 ml/kg/日，約一星期大至六個月）。</p>':'<p class="sub">未有體重，量咗先計到。</p>')+
+  (isPreterm()?'<p class="sub">早產寶寶奶量同加奶速度跟醫生指示為準；上面數字只係按體重計嘅參考，唔代替醫生判斷。</p>':'')+
+  '<p class="sub">疫苗／健檢：疫苗通常按實際出生年齡打，唔用矯正月齡，跟醫生／衛生所安排；發展同生長評估先用矯正月齡。以上係參考資訊，唔代替醫生判斷。</p>'+
   '<p class="sub">沖涼水溫參考：約 37–38°C，唔好過 40°C（NHS）。體溫 38°C 或以上（未滿三個月）要盡快求醫。</p></div>';
   return h;
 }
@@ -677,7 +688,7 @@ function eventSheet(type,existing,preset){
     '<label>反應（過敏觀察）</label>'+chipsField("evReaction",reactions,reactions.indexOf(sn0.reaction)>=0?sn0.reaction:"未記錄")+
     '<label>影相跟住記錄（可選）</label><input type="file" id="evPhotoSolid" accept="image/*" capture="environment">'+
     (e.photo_path&&S.signed[e.photo_path]?'<img class="thumb" style="width:96px;height:96px;object-fit:cover;border-radius:12px;margin-top:8px" src="'+S.signed[e.photo_path]+'" alt="副食品相">':"")+
-    '<div class="notebox">第一次試新食物建議逐樣試，試完留意有冇紅疹、嘔、腫等過敏反應；呢度係參考，唔代替醫生判斷，有唔妥盡快求醫。</div>';
+    '<div class="notebox">加固時機：一般以矯正月齡滿 4–6 個月、經醫生評估先開始加固，唔好淨睇實際月齡。第一次試新食物建議逐樣試，試完留意有冇紅疹、嘔、腫等過敏反應；呢度係參考資訊，唔代替醫生判斷，有唔妥盡快求醫。</div>';
   }
   if(type==="diaper"){
     h+='<label>尿片情況</label>'+chipsField("evDiaper",["濕片","便便","濕片＋便便","乾爽"],e.diaper_type||"濕片")+
@@ -710,7 +721,7 @@ function eventSheet(type,existing,preset){
     '<div class="notebox">參考：未滿三個月體溫 38°C 或以上，要盡快求醫。</div>';
   }
   if(type==="medicine")h+='<div class="notebox">喺下面備註寫藥名同份量，例如「維他命 D 1 滴」。</div>';
-  if(type==="appointment")h+='<div class="notebox">喺下面備註寫打針／覆診內容；時間填預約時間都得。</div>';
+  if(type==="appointment")h+='<div class="notebox">喺下面備註寫打針／覆診內容；時間填預約時間都得。疫苗通常按實際出生年齡打，唔用矯正月齡，跟醫生／衛生所安排；呢度係參考資訊，唔代替醫生判斷。</div>';
   var noteVal=e.note||"";if(type==="activity")noteVal=noteVal.split("｜").slice(1).join("｜");
   if(type==="solid_food")noteVal=parseSolidNote(e.note).rest;
   h+='<label>'+(type==="solid_food"?"反應／備註詳情（可選）":"備註（可選）")+'</label><textarea id="evNote" rows="2" placeholder="'+(type==="solid_food"?"食得點、有冇紅疹／嘔、第一次試…":"嘔奶、紅屁屁、喊得勁…")+'">'+esc(noteVal)+'</textarea>';
