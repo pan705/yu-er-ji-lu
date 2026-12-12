@@ -73,6 +73,27 @@ nav.bottom svg{display:block;margin:0 auto 2px}
 .evt img.thumb{width:64px;height:64px;object-fit:cover;border-radius:12px;margin-top:6px}
 .chip{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--pri2);color:var(--pri);font-size:12px;font-weight:700}
 .chip.low{background:var(--badbg);color:var(--bad)}
+.chip.live{background:var(--accbg);color:var(--acc)}
+.tl-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tl-head h2{margin:0}
+.sumchips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.sumchip{background:var(--pri2);color:var(--mut);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600}
+.sumchip b{color:var(--ink)}
+.tl-list{position:relative;margin-top:6px}
+.tl-list::before{content:"";position:absolute;left:64px;top:16px;bottom:16px;width:2px;background:var(--line);border-radius:2px}
+.tl-row{display:grid;grid-template-columns:54px 22px 1fr auto;gap:0 6px;padding:11px 0;align-items:start;cursor:pointer;border-radius:12px}
+.tl-row:active{background:var(--pri2)}
+.tl-time{text-align:right;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;padding-top:1px}
+.tl-end{display:block;font-size:12px;color:var(--mut);font-weight:600}
+.tl-rail{display:flex;justify-content:center;padding-top:5px}
+.tl-dot{width:11px;height:11px;border-radius:50%;border:2px solid var(--card);position:relative;z-index:1;flex:none}
+.tl-dot.live{animation:flash 1s infinite alternate}
+@media (prefers-reduced-motion:reduce){.tl-dot.live{animation:none}}
+.tl-body{min-width:0;font-size:15px;line-height:1.45}
+.tl-body .detail{color:var(--mut)}
+.tl-meta{font-size:12px;color:var(--mut);margin-top:1px}
+.tl-body img.thumb{width:64px;height:64px;object-fit:cover;border-radius:12px;margin-top:6px;display:block}
+.tl-edit{color:var(--mut);font-size:15px;padding:2px 4px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .chips button{padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-weight:700;font-size:14px;min-height:40px}
 .chips button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -328,21 +349,14 @@ function homeView(){
   var w=latestWeight();
   var h="";
   if(nf&&Date.now()>=nf.at)h+='<div class="banner due" id="dueBanner">到餵奶時間啦！上次飲奶係 '+fmtTime(nf.last.occurred_at)+'（'+ago(nf.last.occurred_at)+'）</div>';
-  if(ongoingFeed)h+='<div class="banner">飲緊奶：已飲 <span data-elapsed="'+ongoingFeed.occurred_at+'">—</span>（'+esc(ongoingFeed.caregiver||"")+' 開始）<div style="height:8px"></div><button class="btn" data-finish-feed="'+ongoingFeed.id+'">飲完，記錄奶量</button></div>';
 
-  /* sleep one-tap timer: start writes an open sleep event immediately so the other phone syncs; tap again to wake */
-  h+='<div class="card"><h2>睡眠計時</h2>';
+  h+='<div class="card"><h2>交更面板</h2>';
   if(ongoingSleep){
     var sleepStart=isToday(ongoingSleep.occurred_at)?fmtTime(ongoingSleep.occurred_at):fmtDT(ongoingSleep.occurred_at);
-    h+='<button class="sleepbtn sleeping" data-finish-sleep="'+ongoingSleep.id+'">瞓緊… 已瞓 <span data-elapsed-live="'+ongoingSleep.occurred_at+'">'+elapsedLiveText(ongoingSleep.occurred_at)+'</span>，㩒醒佢'+
-      '<span class="sleepsub">由 '+sleepStart+' 開始瞓'+(ongoingSleep.caregiver?'（'+esc(ongoingSleep.caregiver)+' 㩒開始）':'')+' · 邊部手機㩒醒都得</span></button>';
-  }else{
-    h+='<button class="sleepbtn" data-start-sleep>開始瞓 😴<span class="sleepsub">一按即刻計時，另一部手機即時見到瞓緊</span></button>'+
-      '<button class="linkbtn" data-manual-sleep>漏記咗？手動補記睡眠</button>';
+    h+='<div class="notebox" style="margin-top:0">😴 瞓緊中：由 '+sleepStart+' 開始，已瞓 <b><span data-elapsed-live="'+ongoingSleep.occurred_at+'">'+elapsedLiveText(ongoingSleep.occurred_at)+'</span></b>'+(ongoingSleep.caregiver?'（'+esc(ongoingSleep.caregiver)+' 㩒開始）':'')+'。醒咗去「記錄」頁㩒醒佢。</div>';
   }
-  h+='</div>';
-
-  h+='<div class="card"><h2>交更面板</h2><div class="grid2">'+
+  if(ongoingFeed)h+='<div class="notebox" style="margin-top:0">🍼 飲緊奶：已飲 <b><span data-elapsed="'+ongoingFeed.occurred_at+'">—</span></b>（'+esc(ongoingFeed.caregiver||"")+' 開始）。飲完去「記錄」頁撳「飲完，記錄奶量」。</div>';
+  h+='<div class="grid2">'+
     '<div class="stat"><span>上次飲奶</span><b>'+(lastFeed?ago(lastFeed.occurred_at):"未記錄")+'</b><span>'+(lastFeed?fmtTime(lastFeed.occurred_at)+(lastFeed.amount_ml?" · "+lastFeed.amount_ml+" ml":""):"")+'</span></div>'+
     '<div class="stat"><span>上次換尿片</span><b>'+(lastDiaper?ago(lastDiaper.occurred_at):"未記錄")+'</b><span>'+(lastDiaper?fmtTime(lastDiaper.occurred_at):"")+'</span></div>'+
     '<div class="stat"><span>下次餵奶（約）</span><b>'+(nf?fmtTime(nf.at):"—")+'</b><span id="countdown">'+(nf?"":"記咗第一餐就會倒數")+'</span></div>'+
@@ -356,7 +370,7 @@ function homeView(){
 
   /* milk target */
   h+='<div class="card"><h2>今日奶量目標</h2>';
-  if(!w){h+='<p class="sub">未有體重記錄，量咗體重先計到每日建議奶量。</p><button class="btn ghost" data-quick="weight">記錄體重</button>';}
+  if(!w){h+='<p class="sub">未有體重記錄，量咗體重先計到每日建議奶量。</p><button class="btn ghost" data-view="history">去記錄頁記體重</button>';}
   else{
     var lo=Math.round(w.kg*150),hi=Math.round(w.kg*200);
     var pct=Math.min(100,milk/hi*100),markPct=lo/hi*100;
@@ -367,16 +381,6 @@ function homeView(){
     '<p class="sub">橙線係下限。每記一餐會即時扣減。母乳餵哺唔使夾硬追數字，以寶寶反應同體重增長為準；呢個係參考，唔代替醫生判斷。</p>';
   }
   h+='</div>';
-
-  var low=S.inventory.filter(function(i){return Number(i.quantity)<=Number(i.low_threshold||0);});
-  if(low.length)h+='<div class="banner">庫存偏低：'+low.map(function(i){return esc(i.name)+" 剩 "+i.quantity+" "+esc(i.unit||"");}).join("、")+'，記得補貨。</div>';
-
-  h+='<div class="card"><h2>快速記錄</h2><div class="quick">'+
-    Object.keys(TYPES).map(function(t){var lab=t==="sleep"?(ongoingSleep?"㩒醒佢":"開始瞓"):TYPES[t].label;return '<button data-quick="'+t+'">'+icon(t,26)+lab+'</button>';}).join("")+
-    '</div><p class="sub" style="margin:10px 0 0">睡眠一按開始計時、再按起床；其他記錄預設用而家時間，一撳開表、確認就記好，時間可以改返之前。</p></div>';
-
-  var recent=S.events.slice(0,6);
-  h+='<div class="card"><h2>最近記錄</h2>'+(recent.length?recent.map(evtRow).join(""):'<div class="empty">未有記錄，撳上面大掣開始記第一筆。</div>')+'</div>';
 
   var pushOn=S.pushStatus==="on";
   var pushBtnText=pushOn?"推播提醒已開啟 ✓":S.pushStatus==="checking"?"檢查推播狀態中…":"開啟餵奶推播提醒";
@@ -422,16 +426,111 @@ function evtRow(e){
   '<button class="iconbtn" data-edit="'+e.id+'" aria-label="編輯">✎</button></div>';
 }
 
-/* ---------- history ---------- */
+/* ---------- history: quick record + timeline ---------- */
+var TYPE_COLORS={feed:"#e8833a",solid_food:"#3d9b4f",diaper:"#2b7de0",sleep:"#8b5cf6",bath:"#0ea5a4",weight:"#8a9a94",activity:"#d65a8a",temperature:"#d64545",medicine:"#b7791f",appointment:"#5c756d",note:"#8a9a94"};
+function isLiveEvent(e){
+  if(e.type==="sleep")return !e.ended_at;
+  if(e.type==="feed")return !e.ended_at&&Date.now()-new Date(e.occurred_at)<3*3600000;
+  return false;
+}
+function displayEnd(e){
+  var start=new Date(e.occurred_at);
+  if(e.type!=="sleep"&&e.duration_min>0)return new Date(start.getTime()+e.duration_min*60000);
+  if(e.ended_at){
+    var end=new Date(e.ended_at),diff=end-start;
+    var cap=e.type==="sleep"?18*3600000:3*3600000;
+    if(diff>60000&&diff<cap)return end;
+  }
+  return null;
+}
+function tlRow(e){
+  var live=isLiveEvent(e),end=displayEnd(e);
+  var detail=evtDetail(e).replace("飲緊…","").replace("瞓緊…","").replace(/ · $/,"").trim();
+  var img=e.photo_path&&S.signed[e.photo_path]?'<img class="thumb" src="'+S.signed[e.photo_path]+'" alt="'+(e.type==="solid_food"?"副食品相片":"換尿片觀察相片")+'">':"";
+  return '<div class="tl-row" data-edit-row="'+e.id+'" role="button" tabindex="0" aria-label="編輯'+TYPES[e.type].label+'記錄">'+
+    '<div class="tl-time">'+fmtTime(e.occurred_at)+
+      (end&&fmtTime(end)!==fmtTime(e.occurred_at)?'<span class="tl-end">~ '+fmtTime(end)+'</span>':"")+'</div>'+
+    '<div class="tl-rail"><span class="tl-dot'+(live?" live":"")+'" style="background:'+(TYPE_COLORS[e.type]||"#8a9a94")+'"></span></div>'+
+    '<div class="tl-body"><b>'+TYPES[e.type].label+'</b>'+(detail?' <span class="detail">'+esc(detail)+'</span>':"")+
+      (live?' <span class="chip live">進行中 · '+(e.type==="sleep"?"已瞓":"已飲")+' <span data-elapsed-live="'+e.occurred_at+'">'+elapsedLiveText(e.occurred_at)+'</span></span>':"")+
+      '<div class="tl-meta">'+esc(e.caregiver||"")+' 記錄</div>'+img+'</div>'+
+    '<span class="tl-edit" aria-hidden="true">✎</span></div>';
+}
+function daySummaryChips(dayStr,dayEvents){
+  var chips=[];
+  if(S.profile&&S.profile.birth_date){
+    var d=Math.floor((new Date(dayStr)-new Date(S.profile.birth_date))/86400000);
+    if(d>=0)chips.push('<span class="sumchip"><b>D+'+d+'</b></span>');
+  }
+  var feeds=dayEvents.filter(function(e){return e.type==="feed";});
+  var milk=feeds.reduce(function(s,e){return s+Number(e.amount_ml||0);},0);
+  if(feeds.length)chips.push('<span class="sumchip">飲奶 <b>'+milk+' ml</b> · '+feeds.length+' 次</span>');
+  var pee=dayEvents.filter(function(e){return e.type==="diaper"&&String(e.diaper_type||"").indexOf("濕片")>=0;}).length;
+  var poop=dayEvents.filter(function(e){return e.type==="diaper"&&String(e.diaper_type||"").indexOf("便便")>=0;}).length;
+  if(pee)chips.push('<span class="sumchip">濕片 <b>'+pee+' 次</b></span>');
+  if(poop)chips.push('<span class="sumchip">便便 <b>'+poop+' 次</b></span>');
+  var sleepMin=0;
+  dayEvents.filter(function(e){return e.type==="sleep";}).forEach(function(e){
+    var start=new Date(e.occurred_at);
+    var dayEnd=new Date(dayStr+"T23:59:59");
+    var end=e.ended_at?new Date(e.ended_at):new Date(Math.min(Date.now(),dayEnd.getTime()));
+    sleepMin+=Math.max(0,(end-start)/60000);
+  });
+  if(sleepMin>=1)chips.push('<span class="sumchip">睡眠 <b>'+durText(sleepMin)+'</b></span>');
+  var baths=dayEvents.filter(function(e){return e.type==="bath";}).length;
+  if(baths)chips.push('<span class="sumchip">沖涼 <b>'+baths+' 次</b></span>');
+  var solids=dayEvents.filter(function(e){return e.type==="solid_food";}).length;
+  if(solids)chips.push('<span class="sumchip">副食品 <b>'+solids+' 次</b></span>');
+  return chips.length?'<div class="sumchips">'+chips.join("")+'</div>':"";
+}
 function historyView(){
-  var list=S.events.filter(function(e){
-    if(S.filterType!=="all"&&e.type!==S.filterType)return false;
-    if(S.filterDate&&todayStr(new Date(e.occurred_at))!==S.filterDate)return false;
-    return true;});
-  var h='<div class="card"><h2>歷史記錄</h2><div class="chips"><button data-ft="all" class="'+(S.filterType==="all"?"on":"")+'">全部</button>'+
+  var ongoingSleep=ongoingSleepEvent();
+  var ongoingFeed=S.events.find(function(e){return e.type==="feed"&&!e.ended_at&&Date.now()-new Date(e.occurred_at)<3*3600000;});
+  var h='<div class="card"><h2>快速記錄</h2>';
+  if(ongoingFeed)h+='<div class="banner" style="margin-top:0">飲緊奶：已飲 <span data-elapsed="'+ongoingFeed.occurred_at+'">—</span>（'+esc(ongoingFeed.caregiver||"")+' 開始）<div style="height:8px"></div><button class="btn" data-finish-feed="'+ongoingFeed.id+'">飲完，記錄奶量</button></div>';
+  /* sleep one-tap timer: start writes an open sleep event immediately so the other phone syncs; tap again to wake */
+  if(ongoingSleep){
+    var sleepStart=isToday(ongoingSleep.occurred_at)?fmtTime(ongoingSleep.occurred_at):fmtDT(ongoingSleep.occurred_at);
+    h+='<button class="sleepbtn sleeping" data-finish-sleep="'+ongoingSleep.id+'">瞓緊… 已瞓 <span data-elapsed-live="'+ongoingSleep.occurred_at+'">'+elapsedLiveText(ongoingSleep.occurred_at)+'</span>，㩒醒佢'+
+      '<span class="sleepsub">由 '+sleepStart+' 開始瞓'+(ongoingSleep.caregiver?'（'+esc(ongoingSleep.caregiver)+' 㩒開始）':'')+' · 邊部手機㩒醒都得</span></button>';
+  }else{
+    h+='<button class="sleepbtn" data-start-sleep>開始瞓 😴<span class="sleepsub">一按即刻計時，另一部手機即時見到瞓緊</span></button>'+
+      '<button class="linkbtn" data-manual-sleep>漏記咗？手動補記睡眠</button>';
+  }
+  h+='<div style="height:12px"></div><div class="quick">'+
+    Object.keys(TYPES).map(function(t){var lab=t==="sleep"?(ongoingSleep?"㩒醒佢":"開始瞓"):TYPES[t].label;return '<button data-quick="'+t+'">'+icon(t,26)+lab+'</button>';}).join("")+
+    '</div><p class="sub" style="margin:10px 0 0">睡眠一按開始計時、再按起床；其他記錄預設用而家時間，一撳開表、確認就記好，時間可以改返之前。記完即刻喺下面時刻表見到。</p></div>';
+
+  h+='<div class="card"><h2>時刻表</h2><div class="chips"><button data-ft="all" class="'+(S.filterType==="all"?"on":"")+'">全部</button>'+
     Object.keys(TYPES).map(function(t){return '<button data-ft="'+t+'" class="'+(S.filterType===t?"on":"")+'">'+TYPES[t].label+'</button>';}).join("")+'</div>'+
-    '<label>日期（留空睇全部）</label><input type="date" id="filterDate" value="'+S.filterDate+'"></div>';
-  h+='<div class="card">'+(list.length?list.slice(0,200).map(evtRow).join(""):'<div class="empty">呢個篩選下未有記錄。</div>')+'</div>';
+    '<label>跳去某日（留空睇全部，向下碌睇之前日子）</label><input type="date" id="filterDate" value="'+S.filterDate+'">'+
+    (S.filterDate?'<button class="linkbtn" id="clearFilterDate">清除日期，睇返全部日子</button>':"")+'</div>';
+
+  /* group by local day: today first, within a day earliest first */
+  var byDay={},dayOrder=[];
+  S.events.forEach(function(e){
+    var d=todayStr(new Date(e.occurred_at));
+    if(S.filterDate&&d!==S.filterDate)return;
+    if(!byDay[d]){byDay[d]=[];dayOrder.push(d);}
+    byDay[d].push(e);
+  });
+  dayOrder.sort(function(a,b){return a<b?1:-1;});
+  var today=todayStr(),yesterday=todayStr(new Date(Date.now()-86400000));
+  var rendered=0,shownDays=0;
+  dayOrder.forEach(function(d){
+    if(rendered>=400)return;
+    var rows=byDay[d].filter(function(e){return S.filterType==="all"||e.type===S.filterType;})
+      .slice().sort(function(a,b){return new Date(a.occurred_at)-new Date(b.occurred_at);});
+    if(!rows.length)return;
+    shownDays++;
+    var title=d===today?"今日":d===yesterday?"昨日":fmtDate(d+"T12:00:00");
+    h+='<div class="card"><div class="tl-head"><h2>'+title+'</h2><span class="sub">'+fmtDate(d+"T12:00:00")+'</span></div>'+
+      daySummaryChips(d,byDay[d])+
+      '<div class="tl-list">'+rows.map(tlRow).join("")+'</div></div>';
+    rendered+=rows.length;
+  });
+  if(!shownDays)h+='<div class="card"><div class="empty">'+(S.filterDate?"呢日未有記錄，撳上面快速記錄加返。":"呢個篩選下未有記錄，撳上面快速記錄加第一筆。")+'</div></div>';
+  else if(rendered>=400)h+='<p class="sub" style="text-align:center">只顯示最近 400 筆，用上面日期選擇睇更早嘅日子。</p>';
   return h;
 }
 
@@ -469,7 +568,7 @@ function growthView(){
     ["weight","height","head"].map(function(k){return '<button data-gt="'+k+'" class="'+(tab===k?"on":"")+'">'+WHO[k].label+'</button>';}).join("")+'</div>'+svg+
     '<div class="legend"><span>綠線：WHO 百分位 P3–P97</span><span>橙點：寶寶記錄</span></div>';
   if(latest)h+='<p style="margin:12px 0 0">最新'+conf.label+' <b>'+latest.y+" "+conf.unit+'</b>（'+fmtDate(latest.at)+'），約喺 <b>'+percentileBand(tab,latest.y,latest.x)+'</b>。</p>';
-  else h+='<p class="sub" style="margin:12px 0 0">未有'+conf.label+'記錄，撳主頁「體重身高」記一筆就會畫到。</p>';
+  else h+='<p class="sub" style="margin:12px 0 0">未有'+conf.label+'記錄，去記錄頁撳「體重身高」記一筆就會畫到。</p>';
   h+='<p class="sub">標準來源：WHO Child Growth Standards（2006）百分位表（約數）。P3–P97 之間涵蓋大部分健康寶寶，單一點偏離唔等於有問題，要睇趨勢。呢度係參考，唔代替醫生判斷；有疑慮覆診時問醫生。</p>'+
   '<button class="btn ghost" data-quick="weight">記錄體重／身高／頭圍</button></div>';
   var w=latestWeight();
@@ -567,7 +666,7 @@ function eventSheet(type,existing,preset){
     '<div><label>飲咗幾耐（分鐘）</label><input id="evDur" type="number" inputmode="numeric" value="'+(e.duration_min||"")+'"></div></div>'+
     '<div class="row"><div><label>母乳左邊（分鐘）</label><input id="evLeft" type="number" inputmode="numeric" value="'+(e.left_min||"")+'"></div>'+
     '<div><label>母乳右邊（分鐘）</label><input id="evRight" type="number" inputmode="numeric" value="'+(e.right_min||"")+'"></div></div>'+
-    (existing?"":'<div class="notebox">想計時？撳「開始飲奶計時」，飲完喺主頁撳「飲完」再填奶量。</div>');
+    (existing?"":'<div class="notebox">想計時？撳「開始飲奶計時」，飲完喺記錄頁撳「飲完」再填奶量。</div>');
   }
   if(type==="solid_food"){
     var sn0=parseSolidNote(e.note);
@@ -587,7 +686,7 @@ function eventSheet(type,existing,preset){
   }
   if(type==="sleep"){
     h+='<label>醒咗時間（仲瞓緊就留空）</label><input type="datetime-local" id="evEnd" value="'+(e.ended_at?localInput(e.ended_at):"")+'">'+
-    (existing?"":'<div class="notebox">漏記咗先喺呢度補返瞓著同醒咗時間；啱啱瞓著就返主頁撳「開始瞓」，一按即刻計時。醒咗時間留空，主頁會當瞓緊計時，醒咗撳「㩒醒佢」。</div>');
+    (existing?"":'<div class="notebox">漏記咗先喺呢度補返瞓著同醒咗時間；啱啱瞓著就撳記錄頁上面「開始瞓」，一按即刻計時。醒咗時間留空，會當瞓緊計時，醒咗撳「㩒醒佢」。</div>');
   }
   if(type==="bath"){
     h+='<label>水溫（°C）</label><input id="evWater" type="number" step="0.1" inputmode="decimal" value="'+(e.water_temp_c||"")+'" placeholder="37.5">'+
@@ -718,6 +817,12 @@ function bindView(){
   document.querySelectorAll("[data-manual-sleep]").forEach(function(b){b.onclick=function(){eventSheet("sleep");};});
   document.querySelectorAll("[data-edit]").forEach(function(b){b.onclick=function(){
     var e=S.events.find(function(x){return x.id===b.dataset.edit;});if(e)eventSheet(e.type,e);};});
+  document.querySelectorAll("[data-edit-row]").forEach(function(row){
+    var open=function(){var e=S.events.find(function(x){return x.id===row.dataset.editRow;});if(e)eventSheet(e.type,e);};
+    row.onclick=open;
+    row.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();open();}};
+  });
+  var cfd=$("clearFilterDate");if(cfd)cfd.onclick=function(){S.filterDate="";render();};
   document.querySelectorAll("[data-finish-sleep]").forEach(function(b){b.onclick=function(){wakeSleep(b.dataset.finishSleep,b);};});
   document.querySelectorAll("[data-finish-feed]").forEach(function(b){b.onclick=function(){
     var e=S.events.find(function(x){return x.id===b.dataset.finishFeed;});if(!e)return;
