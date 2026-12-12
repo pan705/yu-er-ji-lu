@@ -130,7 +130,7 @@ a{color:var(--pri)}
 "use strict";
 var SUPA_URL="https://tnabttwukwoamewkcidk.supabase.co";
 var SUPA_KEY="sb_publishable_8a_6F6mTrnCi4E7_5AV9XA_CPL18Hdj";
-var VAPID_PUBLIC_KEY="BEypQQhlMIAuVW3xe1MAHZbDERSNXK2xIGZ921fRsKawBIvCUqJPZeo_1BHaJiMiFsHgY4MWxJ_MzIw9jFCD3OM";
+var VAPID_PUBLIC_KEY="BLU7SroBpQGJXVTSWrdvNohNkI_Vu3J-M83LHvvWIz52pEZBbBYIT9m4HX4dn3ifYJYj99ZTxrIfpGXFebmW1ok";
 var sb=null;
 try{ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); }catch(e){}
 
@@ -892,6 +892,20 @@ function urlBase64ToUint8Array(base64String){
 function pushSupported(){
   return "serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
 }
+function arrayBufferToBase64Url(buf){
+  if(!buf)return "";
+  var bytes=ArrayBuffer.isView(buf)?new Uint8Array(buf.buffer,buf.byteOffset,buf.byteLength):new Uint8Array(buf);
+  var binary="";
+  for(var i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
+  return window.btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function subscriptionMatchesCurrentKey(sub){
+  try{
+    var key=sub&&sub.options?sub.options.applicationServerKey:null;
+    if(!key)return false;
+    return arrayBufferToBase64Url(key)===VAPID_PUBLIC_KEY.replace(/=+$/,"");
+  }catch(e){console.error(e);return false;}
+}
 async function savePushSubscription(sub){
   var r=await sb.from("push_subscriptions").upsert(
     {endpoint:sub.endpoint,subscription:sub.toJSON(),caregiver:S.caregiver},
@@ -908,6 +922,11 @@ async function refreshPushStatus(){
     var reg=await navigator.serviceWorker.register("sw.js");
     reg=await navigator.serviceWorker.ready;
     var sub=await reg.pushManager.getSubscription();
+    if(sub&&!subscriptionMatchesCurrentKey(sub)){
+      /* VAPID key changed: the old subscription can never receive pushes from the new schedule, drop it and show as off so the user re-subscribes with the new key */
+      try{await sub.unsubscribe();}catch(e){console.error(e);}
+      sub=null;
+    }
     if(sub){
       /* keep the stored row in step (caregiver / endpoint) */
       try{await savePushSubscription(sub);}catch(e){console.error(e);}
@@ -926,6 +945,11 @@ async function enablePush(btn){
     var reg=await navigator.serviceWorker.register("sw.js");
     reg=await navigator.serviceWorker.ready;
     var sub=await reg.pushManager.getSubscription();
+    if(sub&&!subscriptionMatchesCurrentKey(sub)){
+      /* stale subscription from the old VAPID key: drop it so we subscribe fresh with the current key */
+      try{await sub.unsubscribe();}catch(e){console.error(e);}
+      sub=null;
+    }
     if(!sub){
       try{
         sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)});
