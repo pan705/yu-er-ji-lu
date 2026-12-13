@@ -35,11 +35,17 @@ body.dark{
 --bad:#FCA5A5;--badbg:#3F2320;--warn:#FCD34D;--warnbg:#3A2E14;
 --ring:rgba(232,168,124,.45);
 --color-accent:#E8A87C;--color-border:#44403C;--color-on-primary:#1C1917}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;height:100%;overflow:hidden;overscroll-behavior:none}
 body{margin:0;font-family:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
 font-size:16px;line-height:1.55;background:var(--bg);color:var(--ink);
 font-variant-numeric:tabular-nums;
-padding-bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+height:100vh;height:100dvh;display:flex;flex-direction:column;
+overflow:hidden;overscroll-behavior:none;max-width:100%}
+/* app shell: only the content area scrolls (vertically); the bottom nav is a
+   flex item pinned under it, so it can never float mid-screen on iOS */
+#app{flex:1;min-height:0;width:100%;max-width:100%;display:flex;flex-direction:column;overflow:hidden}
+img,svg{max-width:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;min-height:44px;transition:background-color .15s ease,color .15s ease,border-color .15s ease}
 :focus-visible{outline:3px solid var(--pri);outline-offset:2px;border-radius:6px}
@@ -47,7 +53,8 @@ input,select,textarea{width:100%;padding:13px 14px;border:1px solid var(--line);
 body.dark input,body.dark select,body.dark textarea{background:var(--bg)}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--ring)}
 label{font-size:14px;color:var(--mut);display:block;margin:18px 0 6px;font-weight:500}
-.wrap{max-width:720px;margin:0 auto;padding:8px 20px 16px}
+.wrap{flex:1;min-height:0;width:100%;max-width:720px;margin:0 auto;padding:8px 20px 28px;
+overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 h1{font-size:20px;font-weight:700;letter-spacing:.01em;margin:0;line-height:1.35}
 h2{font-size:14px;font-weight:700;letter-spacing:.06em;color:var(--mut);margin:0 0 14px;line-height:1.4}
 h3{font-size:16px;font-weight:700;margin:0 0 8px}
@@ -103,23 +110,28 @@ body.dark .quick button{background:var(--surface)}
 .banner{border-radius:12px;padding:15px 16px;margin:0 0 20px;font-weight:700;background:var(--warnbg);color:var(--warn)}
 .banner.due{background:var(--badbg);color:var(--bad);animation:flash 1s infinite alternate}
 @keyframes flash{from{opacity:1}to{opacity:.55}}
-nav.bottom{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;gap:2px;z-index:40;padding:6px 8px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+nav.bottom{flex:none;width:100%;max-width:100%;background:var(--bg);border-top:1px solid var(--line);display:flex;gap:2px;z-index:40;padding:6px 8px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 nav.bottom button{flex:1;padding:7px 2px 5px;font-size:13px;font-weight:500;color:var(--mut);min-height:58px;border-radius:10px}
 nav.bottom button.on{color:var(--pri-strong);font-weight:700}
 nav.bottom svg{display:block;margin:0 auto 3px}
 .evt{display:flex;gap:12px;padding:15px 0;border-bottom:1px solid var(--line);align-items:flex-start}
 .evt:last-child{border-bottom:0}
 .evt .dot{width:40px;height:40px;display:flex;align-items:center;justify-content:center;flex:none;color:var(--mut)}
-.evt .body{flex:1;min-width:0}
+.evt .body{flex:1;min-width:0;overflow-wrap:anywhere}
 .evt .meta{font-size:13px;color:var(--mut);margin-top:2px}
 .evt img.thumb{width:64px;height:64px;object-fit:cover;border-radius:10px;margin-top:8px}
 .chip{display:inline-block;padding:1px 9px;border-radius:99px;background:var(--pri2);color:var(--pri-strong);font-size:13px;font-weight:700;vertical-align:2px}
 .chip.low{background:var(--badbg);color:var(--bad)}
 .chip.live{background:var(--accbg);color:var(--acc)}
+.daynav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin:4px 0 2px}
+.daynav button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;font-weight:500;font-size:15px;min-height:52px;color:var(--ink);white-space:nowrap}
+body.dark .daynav button{background:var(--surface)}
+.daynav button:active{background:var(--pri2)}
+.daynav input[type=date]{min-width:0;text-align:center;padding:13px 6px}
 .tl-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .tl-head h2{font-size:23px;font-weight:700;letter-spacing:0;color:var(--ink);margin:0}
 .sumchips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
-.sumchip{background:var(--surface);border:1px solid var(--line);color:var(--mut);border-radius:99px;padding:6px 13px;font-size:14px}
+.sumchip{background:var(--surface);border:1px solid var(--line);color:var(--mut);border-radius:99px;padding:6px 13px;font-size:14px;max-width:100%;overflow-wrap:anywhere}
 body.dark .sumchip{background:var(--surface)}
 .sumchip b{color:var(--ink);font-weight:700}
 .tl-list{position:relative;margin-top:10px}
@@ -132,7 +144,7 @@ body.dark .sumchip{background:var(--surface)}
 .tl-dot{width:9px;height:9px;border-radius:50%;position:relative;z-index:1;flex:none;box-shadow:0 0 0 3px var(--bg)}
 body.dark .tl-dot{filter:brightness(1.35) saturate(.85)}
 .tl-dot.live{animation:flash 1s infinite alternate}
-.tl-body{min-width:0;font-size:17px;line-height:1.5}
+.tl-body{min-width:0;font-size:17px;line-height:1.5;overflow-wrap:anywhere}
 .tl-body b{font-weight:700}
 .tl-body .detail{color:var(--mut);font-size:16px}
 .tl-meta{font-size:13px;color:var(--mut);margin-top:1px}
@@ -141,8 +153,8 @@ body.dark .tl-dot{filter:brightness(1.35) saturate(.85)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .chips button{padding:9px 16px;border-radius:99px;border:1px solid var(--line);background:transparent;font-weight:500;font-size:15px;min-height:44px;color:var(--ink)}
 .chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
-.sheetwrap{position:fixed;inset:0;background:rgba(28,20,14,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:26px 22px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.sheetwrap{position:fixed;inset:0;height:100vh;height:100dvh;background:rgba(28,20,14,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;max-height:92dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;border-radius:20px 20px 0 0;padding:26px 22px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 body.dark .sheet{background:var(--surface)}
 .sheet h2{font-size:20px;font-weight:700;letter-spacing:0;color:var(--ink)}
 .row{display:flex;gap:12px}.row>*{flex:1;min-width:0}
@@ -156,9 +168,9 @@ body.dark .sheet{background:var(--surface)}
 .photos .star{position:absolute;top:4px;right:4px;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:18px;min-height:44px}
 .photos .star.on{color:#ffd54a}
 .empty{text-align:center;color:var(--mut);padding:36px 12px;font-size:15px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(104px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:99px;font-weight:500;z-index:90;max-width:92vw;text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:99px;font-weight:500;z-index:90;max-width:92vw;text-align:center}
 .hidden{display:none!important}
-.auth{max-width:420px;margin:9vh auto 0;padding:0 20px}
+.auth{flex:1;min-height:0;width:100%;max-width:420px;margin:0 auto;padding:9vh 20px 28px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 .auth h1{font-size:26px}
 .auth .card{border-top:0;padding-top:0}
 .switch{display:flex;align-items:center;gap:12px;margin:18px 0;font-weight:500;min-height:44px;font-size:16px;color:var(--ink)}
@@ -167,7 +179,7 @@ svg.chart{width:100%;height:auto;display:block}
 .legend{font-size:13px;color:var(--mut);display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
 a{color:var(--pri-strong)}
 @media(min-width:700px){.quick{grid-template-columns:repeat(6,1fr)}.photos{grid-template-columns:repeat(4,1fr)}.hero .hero-time{font-size:76px}}
-@media(max-width:380px){.today-strip{grid-template-columns:repeat(2,1fr);gap:16px 8px}.hero .hero-time{font-size:56px}.rowline .k{width:92px}}
+@media(max-width:380px){.today-strip{grid-template-columns:repeat(2,1fr);gap:16px 8px}.hero .hero-time{font-size:56px}.rowline .k{width:92px}.seg button{padding:8px 12px}.daynav button{padding:10px 9px;font-size:14px}.wrap{padding-left:16px;padding-right:16px}}
 @media (prefers-reduced-motion:reduce){
 *,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -189,7 +201,7 @@ var S={
   user:null, profile:null, events:[], inventory:[], photos:[], signed:{},
   view:"home", caregiver:localStorage.getItem("caregiver")||"爸爸",
   unit:localStorage.getItem("unit")||"kg", dark:localStorage.getItem("dark"),
-  filterType:"all", filterDate:"", growthTab:"weight", memTab:"all",
+  filterType:"all", filterDate:todayStr(), growthTab:"weight", memTab:"all",
   authMode:"login", loading:true, dueNotifiedFor:null, reloadTimer:null,
   pushStatus:"unknown", pushMsg:""
 };
@@ -313,13 +325,19 @@ async function autoDeduct(type){
 /* ---------- render shell ---------- */
 function render(){
   var app=$("app");
+  /* content scrolls inside .wrap now: keep the reader's place across
+     realtime re-renders, unless a view switch asked for the top */
+  var prevWrap=app.querySelector(".wrap");
+  var prevTop=prevWrap?prevWrap.scrollTop:0;
+  var resetTop=!!S._resetScroll;S._resetScroll=false;
+  var restoreScroll=function(){var w=app.querySelector(".wrap");if(w)w.scrollTop=resetTop?0:prevTop;};
   if(!sb){app.innerHTML='<div class="auth"><div class="card"><h1>育兒記錄</h1><p>連接唔到資料庫，請檢查網絡後重新整理。</p></div></div>';return;}
   if(S.loading){app.innerHTML='<div class="auth"><div class="card"><h1>育兒記錄</h1><p class="sub">載入中…</p></div></div>';return;}
   if(!S.user){app.innerHTML=authView();bindAuth();return;}
-  if(!S.profile||!S.profile.name){app.innerHTML='<div class="wrap">'+topBar()+'<div class="card"><h2>第一次使用：寶寶資料</h2><p class="sub">填好之後，爸爸媽媽登入都睇到同一份記錄。</p>'+profileForm(S.profile||{})+'</div></div>'+bottomNav();bindCommon();bindProfileForm();return;}
+  if(!S.profile||!S.profile.name){app.innerHTML='<div class="wrap">'+topBar()+'<div class="card"><h2>第一次使用：寶寶資料</h2><p class="sub">填好之後，爸爸媽媽登入都睇到同一份記錄。</p>'+profileForm(S.profile||{})+'</div></div>'+bottomNav();bindCommon();bindProfileForm();restoreScroll();return;}
   var v=S.view==="history"?historyView():S.view==="growth"?growthView():S.view==="inventory"?inventoryView():S.view==="memories"?memoriesView():homeView();
   app.innerHTML='<div class="wrap">'+topBar()+v+'</div>'+bottomNav();
-  bindCommon();bindView();
+  bindCommon();bindView();restoreScroll();
 }
 function topBar(){
   var name=S.profile&&S.profile.name?esc(S.profile.name):"寶寶";
@@ -334,7 +352,7 @@ function bottomNav(){
 function bindCommon(){
   document.querySelectorAll("[data-care]").forEach(function(b){b.onclick=function(){S.caregiver=b.dataset.care;localStorage.setItem("caregiver",S.caregiver);render();
     if(S.pushStatus==="on"&&pushSupported())navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){if(sub)return savePushSubscription(sub);}).catch(function(e){console.error(e);});};});
-  document.querySelectorAll("[data-view]").forEach(function(b){b.onclick=function(){S.view=b.dataset.view;render();window.scrollTo(0,0);};});
+  document.querySelectorAll("[data-view]").forEach(function(b){b.onclick=function(){S.view=b.dataset.view;S._resetScroll=true;render();};});
   var d=$("darkBtn");if(d)d.onclick=function(){document.body.classList.toggle("dark");localStorage.setItem("dark",document.body.classList.contains("dark")?"1":"0");render();};
 }
 
@@ -547,6 +565,7 @@ function daySummaryChips(dayStr,dayEvents){
   if(solids)chips.push('<span class="sumchip">副食品 <b>'+solids+' 次</b></span>');
   return chips.length?'<div class="sumchips">'+chips.join("")+'</div>':"";
 }
+function shiftDay(dayStr,delta){var d=new Date(dayStr+"T12:00:00");d.setDate(d.getDate()+delta);return todayStr(d);}
 function historyView(){
   var ongoingSleep=ongoingSleepEvent();
   var ongoingFeed=S.events.find(function(e){return e.type==="feed"&&!e.ended_at&&Date.now()-new Date(e.occurred_at)<3*3600000;});
@@ -565,36 +584,27 @@ function historyView(){
     Object.keys(TYPES).map(function(t){var lab=t==="sleep"?(ongoingSleep?"㩒醒佢":"開始瞓"):TYPES[t].label;return '<button data-quick="'+t+'">'+icon(t,26)+lab+'</button>';}).join("")+
     '</div><p class="sub" style="margin:10px 0 0">睡眠一按開始計時、再按起床；其他記錄預設用而家時間，一撳開表、確認就記好，時間可以改返之前。記完即刻喺下面時刻表見到。</p></div>';
 
-  h+='<div class="card"><h2>時刻表</h2><div class="chips"><button data-ft="all" class="'+(S.filterType==="all"?"on":"")+'">全部</button>'+
-    Object.keys(TYPES).map(function(t){return '<button data-ft="'+t+'" class="'+(S.filterType===t?"on":"")+'">'+TYPES[t].label+'</button>';}).join("")+'</div>'+
-    '<label>跳去某日（留空睇全部，向下碌睇之前日子）</label><input type="date" id="filterDate" value="'+S.filterDate+'">'+
-    (S.filterDate?'<button class="linkbtn" id="clearFilterDate">清除日期，睇返全部日子</button>':"")+'</div>';
-
-  /* group by local day: today first, within a day earliest first */
-  var byDay={},dayOrder=[];
-  S.events.forEach(function(e){
-    var d=todayStr(new Date(e.occurred_at));
-    if(S.filterDate&&d!==S.filterDate)return;
-    if(!byDay[d]){byDay[d]=[];dayOrder.push(d);}
-    byDay[d].push(e);
-  });
-  dayOrder.sort(function(a,b){return a<b?1:-1;});
+  /* one day at a time: default today, change the day with the date filter */
+  var selDay=S.filterDate||todayStr();
   var today=todayStr(),yesterday=todayStr(new Date(Date.now()-86400000));
-  var rendered=0,shownDays=0;
-  dayOrder.forEach(function(d){
-    if(rendered>=400)return;
-    var rows=byDay[d].filter(function(e){return S.filterType==="all"||e.type===S.filterType;})
-      .slice().sort(function(a,b){return new Date(a.occurred_at)-new Date(b.occurred_at);});
-    if(!rows.length)return;
-    shownDays++;
-    var title=d===today?"今日":d===yesterday?"昨日":fmtDate(d+"T12:00:00");
-    h+='<div class="card"><div class="tl-head"><h2>'+title+'</h2><span class="sub">'+fmtDate(d+"T12:00:00")+'</span></div>'+
-      daySummaryChips(d,byDay[d])+
-      '<div class="tl-list">'+rows.map(tlRow).join("")+'</div></div>';
-    rendered+=rows.length;
-  });
-  if(!shownDays)h+='<div class="card"><div class="empty">'+(S.filterDate?"呢日未有記錄，撳上面快速記錄加返。":"呢個篩選下未有記錄，撳上面快速記錄加第一筆。")+'</div></div>';
-  else if(rendered>=400)h+='<p class="sub" style="text-align:center">只顯示最近 400 筆，用上面日期選擇睇更早嘅日子。</p>';
+  var selTitle=selDay===today?"今日":selDay===yesterday?"昨日":fmtDate(selDay+"T12:00:00");
+  h+='<div class="card"><h2>時刻表</h2>'+
+    '<label>揀日子睇（一次顯示一日）</label>'+
+    '<div class="daynav"><button data-day-shift="-1" aria-label="前一日">‹ 前一日</button>'+
+    '<input type="date" id="filterDate" value="'+selDay+'" aria-label="選擇日期">'+
+    '<button data-day-shift="1" aria-label="後一日">後一日 ›</button></div>'+
+    (selDay!==today?'<button class="linkbtn" id="dayToday">返今日</button>':'<p class="sub" style="margin:6px 0 0;text-align:center">顯示緊今日</p>')+
+    '<div class="chips"><button data-ft="all" class="'+(S.filterType==="all"?"on":"")+'">全部</button>'+
+    Object.keys(TYPES).map(function(t){return '<button data-ft="'+t+'" class="'+(S.filterType===t?"on":"")+'">'+TYPES[t].label+'</button>';}).join("")+'</div></div>';
+
+  var dayEvents=S.events.filter(function(e){return todayStr(new Date(e.occurred_at))===selDay;});
+  var rows=dayEvents.filter(function(e){return S.filterType==="all"||e.type===S.filterType;})
+    .slice().sort(function(a,b){return new Date(a.occurred_at)-new Date(b.occurred_at);});
+  h+='<div class="card"><div class="tl-head"><h2>'+selTitle+'</h2><span class="sub">'+fmtDate(selDay+"T12:00:00")+'</span></div>'+
+    daySummaryChips(selDay,dayEvents);
+  if(rows.length)h+='<div class="tl-list">'+rows.map(tlRow).join("")+'</div>';
+  else h+='<div class="empty">'+(dayEvents.length?"呢日未有呢類記錄，揀返「全部」或者換一日睇。":selDay===today?"今日未有記錄，撳上面快速記錄加第一筆。":"呢日未有記錄，換一日睇吓。")+'</div>';
+  h+='</div>';
   return h;
 }
 
@@ -796,6 +806,7 @@ function eventSheet(type,existing,preset){
     var row={type:"feed",occurred_at:new Date().toISOString(),ended_at:null,caregiver:S.caregiver,feed_type:chipVal("evFeedType")};
     var r=await sb.from("events").insert(row);
     if(r.error){toast("失敗："+r.error.message);startBtn.disabled=false;return;}
+    S.filterDate=todayStr();
     closeSheet();toast("開始計時，飲完記得撳「飲完」");loadAll();
   };
   $("evSave").onclick=async function(){
@@ -841,6 +852,7 @@ function eventSheet(type,existing,preset){
       var r=existing?await sb.from("events").update(row).eq("id",existing.id):await sb.from("events").insert(row);
       if(r.error)throw r.error;
       if(!existing)await autoDeduct(type);
+      S.filterDate=todayStr(new Date(row.occurred_at));
       closeSheet();toast("已記錄，另一邊即時睇到");loadAll();
     }catch(err){toast("儲存失敗："+(err.message||err));btn.disabled=false;btn.textContent="再試一次";}
   };
@@ -859,6 +871,7 @@ async function startSleep(btn){
   if(btn){btn.disabled=true;btn.textContent="開始緊…";}
   var r=await sb.from("events").insert({type:"sleep",occurred_at:new Date().toISOString(),ended_at:null,duration_min:null,caregiver:S.caregiver});
   if(r.error){toast("開始瞓失敗："+r.error.message);render();return;}
+  S.filterDate=todayStr();
   toast("瞓著啦，開始計時");
   await loadAll();
 }
@@ -888,7 +901,9 @@ function bindView(){
     row.onclick=open;
     row.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();open();}};
   });
-  var cfd=$("clearFilterDate");if(cfd)cfd.onclick=function(){S.filterDate="";render();};
+  document.querySelectorAll("[data-day-shift]").forEach(function(b){b.onclick=function(){
+    S.filterDate=shiftDay(S.filterDate||todayStr(),Number(b.dataset.dayShift));render();};});
+  var dt=$("dayToday");if(dt)dt.onclick=function(){S.filterDate=todayStr();render();};
   document.querySelectorAll("[data-finish-sleep]").forEach(function(b){b.onclick=function(){wakeSleep(b.dataset.finishSleep,b);};});
   document.querySelectorAll("[data-finish-feed]").forEach(function(b){b.onclick=function(){
     var e=S.events.find(function(x){return x.id===b.dataset.finishFeed;});if(!e)return;
@@ -903,7 +918,7 @@ function bindView(){
     nb.onclick=function(){enablePush(nb);};
   }
   document.querySelectorAll("[data-ft]").forEach(function(b){b.onclick=function(){S.filterType=b.dataset.ft;render();};});
-  var fd=$("filterDate");if(fd)fd.onchange=function(){S.filterDate=fd.value;render();};
+  var fd=$("filterDate");if(fd)fd.onchange=function(){S.filterDate=fd.value||todayStr();render();};
   document.querySelectorAll("[data-gt]").forEach(function(b){b.onclick=function(){S.growthTab=b.dataset.gt;render();};});
   document.querySelectorAll("[data-mt]").forEach(function(b){b.onclick=function(){S.memTab=b.dataset.mt;render();};});
   var ia=$("invAdd");if(ia)ia.onclick=function(){inventorySheet(null);};
