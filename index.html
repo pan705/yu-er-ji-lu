@@ -171,11 +171,11 @@ body.dark .sheet{background:var(--surface)}
 .photos figcaption{font-size:13px;color:var(--mut);margin-top:5px;line-height:1.5}
 .photos .star{position:absolute;top:4px;right:4px;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:18px;min-height:44px}
 .photos .star.on{color:#ffd54a}
-/* photo picker: two explicit choices — camera (capture) or album upload
-   (plain accept, so iOS shows the photo library). The file inputs sit
-   inside their labels so a tap opens the picker natively. */
+/* photo picker: one 加相 button with plain accept="image/*" and no
+   capture, so iOS itself offers 照片圖庫 and 拍照 in its own menu. The
+   file input sits inside its label so a tap opens the picker natively. */
 .photo-pick-label{font-size:14px;color:var(--mut);display:block;margin:18px 0 6px;font-weight:500}
-.photo-pick-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.photo-pick-btns{display:grid;grid-template-columns:1fr;gap:10px}
 .photo-btn{position:relative;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;
 padding:13px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);
 color:var(--ink);font-size:16px;font-weight:700;min-height:54px;cursor:pointer;text-align:center}
@@ -370,23 +370,20 @@ async function uploadPhoto(file,prefix){
   if(r.error)throw r.error;
   return path;
 }
-/* ---------- photo picker: 影相 (camera) or 相簿揀 (album upload) ----------
-   The album input deliberately has NO capture attribute, so iOS Safari/PWA
-   opens the photo library; only the camera input carries capture. The
-   album input keeps the historical id (evPhoto / evPhotoSolid / memFiles),
-   the camera input is id+"Camera". Picking from one side clears the other,
-   so a record never uploads two photos by accident. */
-var CAMERA_ICON='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="14" r="3.5"/></svg>';
+/* ---------- photo picker: one 加相 button ----------
+   The input deliberately has NO capture attribute: with plain
+   accept="image/*", iOS Safari/PWA shows its own menu with 照片圖庫 and
+   拍照, so a separate camera button would be redundant. The input keeps
+   the historical id (evPhoto / evPhotoSolid / memFiles); memories keeps
+   multiple for multi-select from the library. */
 var ALBUM_ICON='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg>';
 function photoPicker(id,heading,opts){
   opts=opts||{};
   return '<div class="photo-pick" data-photo-pick="'+id+'">'+
   '<span class="photo-pick-label">'+esc(heading)+'</span>'+
   '<div class="photo-pick-btns">'+
-  '<label class="photo-btn">'+CAMERA_ICON+'影相'+
-    '<input type="file" class="photo-file" id="'+id+'Camera" data-photo-source="影相" accept="image/*" capture="environment"></label>'+
-  '<label class="photo-btn">'+ALBUM_ICON+(opts.multiple?"相簿揀（可多選）":"相簿揀")+
-    '<input type="file" class="photo-file" id="'+id+'" data-photo-source="相簿" accept="image/*"'+(opts.multiple?" multiple":"")+'></label>'+
+  '<label class="photo-btn">'+ALBUM_ICON+(opts.multiple?"加相（可多選）":"加相")+
+    '<input type="file" class="photo-file" id="'+id+'" accept="image/*"'+(opts.multiple?" multiple":"")+'></label>'+
   '</div>'+
   '<p class="sub photo-pick-status"><span class="photo-status-text">'+esc(opts.hint||"未揀相。可以即時影，或者喺相簿揀之前影好嘅相。")+'</span> '+
   '<button type="button" class="photo-clear hidden">移除已揀相</button></p>'+
@@ -395,10 +392,8 @@ function photoPicker(id,heading,opts){
   '</div>';
 }
 function pickedFiles(id){
-  var files=[];
-  [$(id+"Camera"),$(id)].forEach(function(inp){
-    if(inp&&inp.files)Array.prototype.forEach.call(inp.files,function(f){files.push(f);});
-  });
+  var inp=$(id),files=[];
+  if(inp&&inp.files)Array.prototype.forEach.call(inp.files,function(f){files.push(f);});
   return files;
 }
 function pickedPhotoFile(id){return pickedFiles(id)[0]||null;}
@@ -417,14 +412,14 @@ function bindPhotoPickers(){
       preview.innerHTML="";
       var chosen=[];
       inputs.forEach(function(inp){
-        Array.prototype.forEach.call(inp.files||[],function(f){chosen.push({file:f,source:inp.dataset.photoSource});});
+        Array.prototype.forEach.call(inp.files||[],function(f){chosen.push({file:f});});
       });
       if(!chosen.length){
         status.textContent=hint;clearBtn.classList.add("hidden");
         if(existing)existing.classList.remove("hidden");
         return;
       }
-      status.textContent="已揀 "+chosen.length+" 張相（"+chosen[0].source+"）"+
+      status.textContent="已揀 "+chosen.length+" 張相"+
         (chosen.length===1&&chosen[0].file.name?"："+chosen[0].file.name:"")+
         (existing?"，儲存後會取代目前相片":"");
       clearBtn.classList.remove("hidden");
@@ -435,12 +430,7 @@ function bindPhotoPickers(){
         preview.appendChild(img);
       });
     }
-    inputs.forEach(function(inp){
-      inp.addEventListener("change",function(){
-        if(inp.files&&inp.files.length)inputs.forEach(function(other){if(other!==inp)other.value="";});
-        refresh();
-      });
-    });
+    inputs.forEach(function(inp){inp.addEventListener("change",refresh);});
     clearBtn.onclick=function(){inputs.forEach(function(inp){inp.value="";});refresh();};
   });
 }
@@ -1452,7 +1442,7 @@ function bindView(){
     await sb.storage.from("baby-photos").remove([p.path]);
     await sb.from("photos").delete().eq("id",p.id);toast("相片已刪除");loadAll();};});
   var mu=$("memUpload");if(mu)mu.onclick=async function(){
-    var files=pickedFiles("memFiles");if(!files.length){toast("先影相或者喺相簿揀相");return;}
+    var files=pickedFiles("memFiles");if(!files.length){toast("先㩒「加相」揀相");return;}
     mu.disabled=true;mu.textContent="上傳中…";
     try{
       for(var i=0;i<files.length;i++){
