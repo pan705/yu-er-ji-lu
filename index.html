@@ -44,11 +44,15 @@ html{-webkit-text-size-adjust:100%;height:100%;overflow:hidden;overscroll-behavi
 body{margin:0;font-family:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
 font-size:16px;line-height:1.55;background:var(--bg);color:var(--ink);
 font-variant-numeric:tabular-nums;
-height:100vh;height:100dvh;display:flex;flex-direction:column;
+height:100%;height:100vh;height:100dvh;
 overflow:hidden;overscroll-behavior:none;max-width:100%}
-/* app shell: only the content area scrolls (vertically); the bottom nav is a
-   flex item pinned under it, so it can never float mid-screen on iOS */
-#app{flex:1;min-height:0;width:100%;max-width:100%;display:flex;flex-direction:column;overflow:hidden}
+/* app shell: #app is fixed to the viewport edges (inset:0), NOT sized by
+   100vh/100dvh — iOS standalone PWAs can report a stale dvh after rotation,
+   keyboard or resume, which left the tab bar floating mid-screen with
+   content scrolling underneath it. Inside the shell only .wrap scrolls;
+   nav.bottom is a non-shrinking flex item after it (margin-top:auto as a
+   belt-and-braces pin), so the tab bar always sits at the very bottom. */
+#app{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;max-width:100%;display:flex;flex-direction:column;overflow:hidden}
 img,svg{max-width:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;min-height:44px;transition:background-color .15s ease,color .15s ease,border-color .15s ease}
@@ -57,7 +61,7 @@ input,select,textarea{width:100%;padding:13px 14px;border:1px solid var(--line);
 body.dark input,body.dark select,body.dark textarea{background:var(--bg)}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--ring)}
 label{font-size:14px;color:var(--mut);display:block;margin:18px 0 6px;font-weight:500}
-.wrap{flex:1;min-height:0;width:100%;max-width:720px;margin:0 auto;padding:8px 20px 28px;
+.wrap{flex:1 1 auto;min-height:0;width:100%;max-width:720px;margin:0 auto;padding:8px 20px 36px;
 overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 h1{font-size:20px;font-weight:700;letter-spacing:.01em;margin:0;line-height:1.35}
 h2{font-size:14px;font-weight:700;letter-spacing:.06em;color:var(--mut);margin:0 0 14px;line-height:1.4}
@@ -114,7 +118,7 @@ body.dark .quick button{background:var(--surface)}
 .banner{border-radius:12px;padding:15px 16px;margin:0 0 20px;font-weight:700;background:var(--warnbg);color:var(--warn)}
 .banner.due{background:var(--badbg);color:var(--bad);animation:flash 1s infinite alternate}
 @keyframes flash{from{opacity:1}to{opacity:.55}}
-nav.bottom{flex:none;width:100%;max-width:100%;background:var(--bg);border-top:1px solid var(--line);display:flex;gap:2px;z-index:40;padding:6px 8px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+nav.bottom{flex:none;margin-top:auto;width:100%;max-width:100%;background:var(--bg);border-top:1px solid var(--line);display:flex;gap:2px;z-index:40;padding:6px 8px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 nav.bottom button{flex:1;min-width:0;padding:7px 2px 5px;font-size:13px;font-weight:500;color:var(--mut);min-height:58px;border-radius:10px}
 nav.bottom button.on{color:var(--pri-strong);font-weight:700}
 nav.bottom svg{display:block;margin:0 auto 3px}
@@ -472,7 +476,11 @@ function bottomNav(){
 function bindCommon(){
   document.querySelectorAll("[data-care]").forEach(function(b){b.onclick=function(){S.caregiver=b.dataset.care;localStorage.setItem("caregiver",S.caregiver);render();
     if(S.pushStatus==="on"&&pushSupported())navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){if(sub)return savePushSubscription(sub);}).catch(function(e){console.error(e);});};});
-  document.querySelectorAll("[data-view]").forEach(function(b){b.onclick=function(){S.view=b.dataset.view;S._resetScroll=true;render();};});
+  document.querySelectorAll("[data-view]").forEach(function(b){b.onclick=function(){S.view=b.dataset.view;
+    /* entering 記錄 always defaults to today (one day only); pick another
+       day with 前一日/後一日/日期 inside the page */
+    if(S.view==="history")S.filterDate=todayStr();
+    S._resetScroll=true;render();};});
   var d=$("darkBtn");if(d)d.onclick=function(){document.body.classList.toggle("dark");localStorage.setItem("dark",document.body.classList.contains("dark")?"1":"0");render();};
 }
 
@@ -746,6 +754,16 @@ function daySummaryChips(dayStr,dayEvents){
   return chips.length?'<div class="sumchips">'+chips.join("")+'</div>':"";
 }
 function shiftDay(dayStr,delta){var d=new Date(dayStr+"T12:00:00");d.setDate(d.getDate()+delta);return todayStr(d);}
+/* records page shows exactly one day: normalise the picked day (valid
+   YYYY-MM-DD, never in the future) so a stale/invalid value can never
+   fall through to showing another day's entries */
+function clampHistoryDay(dayStr){
+  var today=todayStr();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dayStr||""))return today;
+  var d=new Date(dayStr+"T12:00:00");
+  if(isNaN(d)||todayStr(d)!==dayStr||dayStr>today)return today;
+  return dayStr;
+}
 function historyView(){
   var ongoingSleep=ongoingSleepEvent();
   var ongoingFeed=S.events.find(function(e){return e.type==="feed"&&!e.ended_at&&Date.now()-new Date(e.occurred_at)<3*3600000;});
@@ -773,15 +791,17 @@ function historyView(){
     Object.keys(TYPES).map(function(t){var lab=t==="sleep"?(ongoingSleep?"㩒醒佢":"開始瞓"):TYPES[t].label;return '<button data-quick="'+t+'">'+icon(t,26)+lab+'</button>';}).join("")+
     '</div><p class="sub" style="margin:10px 0 0">睡眠一按開始計時、再按起床；其他記錄預設用而家時間，一撳開表、確認就記好，時間可以改返之前。記完即刻喺下面時刻表見到。</p></div>';
 
-  /* one day at a time: default today, change the day with the date filter */
-  var selDay=S.filterDate||todayStr();
-  var today=todayStr(),yesterday=todayStr(new Date(Date.now()-86400000));
+  /* one day at a time: default today, change the day with the date filter.
+     Only selDay's events are listed and summarised below — never a
+     multi-day stream. */
+  var selDay=clampHistoryDay(S.filterDate);S.filterDate=selDay;
+  var today=todayStr(),yesterday=shiftDay(today,-1);
   var selTitle=selDay===today?"今日":selDay===yesterday?"昨日":fmtDate(selDay+"T12:00:00");
   h+='<div class="card"><h2>時刻表</h2>'+
     '<label>揀日子睇（一次顯示一日）</label>'+
     '<div class="daynav"><button data-day-shift="-1" aria-label="前一日">‹ 前一日</button>'+
-    '<input type="date" id="filterDate" value="'+selDay+'" aria-label="選擇日期">'+
-    '<button data-day-shift="1" aria-label="後一日">後一日 ›</button></div>'+
+    '<input type="date" id="filterDate" value="'+selDay+'" max="'+today+'" aria-label="選擇日期">'+
+    '<button data-day-shift="1" aria-label="後一日"'+(selDay>=today?" disabled":"")+'>後一日 ›</button></div>'+
     (selDay!==today?'<button class="linkbtn" id="dayToday">返今日</button>':'<p class="sub" style="margin:6px 0 0;text-align:center">顯示緊今日</p>')+
     '<div class="chips"><button data-ft="all" class="'+(S.filterType==="all"?"on":"")+'">全部</button>'+
     Object.keys(TYPES).map(function(t){return '<button data-ft="'+t+'" class="'+(S.filterType===t?"on":"")+'">'+TYPES[t].label+'</button>';}).join("")+'</div></div>';
@@ -1407,8 +1427,9 @@ function bindView(){
     row.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();open();}};
   });
   document.querySelectorAll("[data-day-shift]").forEach(function(b){b.onclick=function(){
-    S.filterDate=shiftDay(S.filterDate||todayStr(),Number(b.dataset.dayShift));render();};});
-  var dt=$("dayToday");if(dt)dt.onclick=function(){S.filterDate=todayStr();render();};
+    S.filterDate=clampHistoryDay(shiftDay(clampHistoryDay(S.filterDate),Number(b.dataset.dayShift)));
+    S._resetScroll=true;render();};});
+  var dt=$("dayToday");if(dt)dt.onclick=function(){S.filterDate=todayStr();S._resetScroll=true;render();};
   document.querySelectorAll("[data-finish-sleep]").forEach(function(b){b.onclick=function(){wakeSleep(b.dataset.finishSleep,b);};});
   document.querySelectorAll("[data-finish-feed]").forEach(function(b){b.onclick=function(){
     var e=S.events.find(function(x){return x.id===b.dataset.finishFeed;});if(!e)return;
@@ -1423,7 +1444,7 @@ function bindView(){
     nb.onclick=function(){enablePush(nb);};
   }
   document.querySelectorAll("[data-ft]").forEach(function(b){b.onclick=function(){S.filterType=b.dataset.ft;render();};});
-  var fd=$("filterDate");if(fd)fd.onchange=function(){S.filterDate=fd.value||todayStr();render();};
+  var fd=$("filterDate");if(fd)fd.onchange=function(){S.filterDate=clampHistoryDay(fd.value);S._resetScroll=true;render();};
   document.querySelectorAll("[data-gt]").forEach(function(b){b.onclick=function(){S.growthTab=b.dataset.gt;render();};});
   document.querySelectorAll("[data-mt]").forEach(function(b){b.onclick=function(){S.memTab=b.dataset.mt;render();};});
   var ia=$("invAdd");if(ia)ia.onclick=function(){inventorySheet(null);};
