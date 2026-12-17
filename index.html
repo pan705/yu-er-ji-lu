@@ -161,6 +161,13 @@ body.dark .tl-dot{filter:brightness(1.35) saturate(.85)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .chips button{padding:9px 16px;border-radius:99px;border:1px solid var(--line);background:transparent;font-weight:500;font-size:15px;min-height:44px;color:var(--ink)}
 .chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.range-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:4px 0 2px}
+.range-grid label{margin:10px 0 6px}
+.range-grid input[type=date]{min-width:0;text-align:center;padding:13px 6px}
+.multi-day{padding:20px 0 6px;border-top:1px solid var(--line);margin-top:14px}
+.multi-day:first-of-type{border-top:0;margin-top:4px;padding-top:8px}
+.multi-day .tl-head h3{font-size:19px;margin:0}
+.multi-empty{color:var(--mut);font-size:15px;margin:8px 0 4px}
 .sheetwrap{position:fixed;inset:0;height:100vh;height:100dvh;background:rgba(28,20,14,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
 .sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;max-height:92dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;border-radius:20px 20px 0 0;padding:26px 22px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 body.dark .sheet{background:var(--surface)}
@@ -260,7 +267,7 @@ var S={
   user:null, profile:null, events:[], inventory:[], photos:[], signed:{},
   view:"home", caregiver:localStorage.getItem("caregiver")||"爸爸",
   unit:localStorage.getItem("unit")||"kg", dark:localStorage.getItem("dark"),
-  filterType:"all", filterDate:todayStr(), growthTab:"weight", memTab:"all",
+  filterDate:todayStr(), multiType:"feed", multiFrom:null, multiTo:null, growthTab:"weight", memTab:"all",
   statsDay:todayStr(), statsType:"feed", statsRange:7, statsMode:"chart",
   authMode:"login", loading:true, dueNotifiedFor:null, reloadTimer:null,
   pushStatus:"unknown", pushMsg:""
@@ -477,9 +484,9 @@ function bindCommon(){
   document.querySelectorAll("[data-care]").forEach(function(b){b.onclick=function(){S.caregiver=b.dataset.care;localStorage.setItem("caregiver",S.caregiver);render();
     if(S.pushStatus==="on"&&pushSupported())navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){if(sub)return savePushSubscription(sub);}).catch(function(e){console.error(e);});};});
   document.querySelectorAll("[data-view]").forEach(function(b){b.onclick=function(){S.view=b.dataset.view;
-    /* entering 記錄 always defaults to today (one day only); pick another
-       day with 前一日/後一日/日期 inside the page */
-    if(S.view==="history")S.filterDate=todayStr();
+    /* entering 記錄 defaults: 時刻表 = today (one day, all types);
+       多日記錄 = 飲奶, most recent three days */
+    if(S.view==="history"){S.filterDate=todayStr();S.multiType="feed";S.multiFrom=null;S.multiTo=null;}
     S._resetScroll=true;render();};});
   var d=$("darkBtn");if(d)d.onclick=function(){document.body.classList.toggle("dark");localStorage.setItem("dark",document.body.classList.contains("dark")?"1":"0");render();};
 }
@@ -791,28 +798,157 @@ function historyView(){
     Object.keys(TYPES).map(function(t){var lab=t==="sleep"?(ongoingSleep?"㩒醒佢":"開始瞓"):TYPES[t].label;return '<button data-quick="'+t+'">'+icon(t,26)+lab+'</button>';}).join("")+
     '</div><p class="sub" style="margin:10px 0 0">睡眠一按開始計時、再按起床；其他記錄預設用而家時間，一撳開表、確認就記好，時間可以改返之前。記完即刻喺下面時刻表見到。</p></div>';
 
-  /* one day at a time: default today, change the day with the date filter.
-     Only selDay's events are listed and summarised below — never a
-     multi-day stream. */
+  /* 時刻表: one day at a time, ALL types, no type filter — it is for
+     reading that day's records. Filtering to a single type across days
+     lives in 多日記錄 below. */
   var selDay=clampHistoryDay(S.filterDate);S.filterDate=selDay;
   var today=todayStr(),yesterday=shiftDay(today,-1);
   var selTitle=selDay===today?"今日":selDay===yesterday?"昨日":fmtDate(selDay+"T12:00:00");
   h+='<div class="card"><h2>時刻表</h2>'+
-    '<label>揀日子睇（一次顯示一日）</label>'+
+    '<label>揀日子睇（一次顯示一日，當日全部記錄）</label>'+
     '<div class="daynav"><button data-day-shift="-1" aria-label="前一日">‹ 前一日</button>'+
     '<input type="date" id="filterDate" value="'+selDay+'" max="'+today+'" aria-label="選擇日期">'+
     '<button data-day-shift="1" aria-label="後一日"'+(selDay>=today?" disabled":"")+'>後一日 ›</button></div>'+
-    (selDay!==today?'<button class="linkbtn" id="dayToday">返今日</button>':'<p class="sub" style="margin:6px 0 0;text-align:center">顯示緊今日</p>')+
-    '<div class="chips"><button data-ft="all" class="'+(S.filterType==="all"?"on":"")+'">全部</button>'+
-    Object.keys(TYPES).map(function(t){return '<button data-ft="'+t+'" class="'+(S.filterType===t?"on":"")+'">'+TYPES[t].label+'</button>';}).join("")+'</div></div>';
+    (selDay!==today?'<button class="linkbtn" id="dayToday">返今日</button>':'<p class="sub" style="margin:6px 0 0;text-align:center">顯示緊今日</p>')+'</div>';
 
   var dayEvents=S.events.filter(function(e){return todayStr(new Date(e.occurred_at))===selDay;});
-  var rows=dayEvents.filter(function(e){return S.filterType==="all"||e.type===S.filterType;})
-    .slice().sort(function(a,b){return new Date(a.occurred_at)-new Date(b.occurred_at);});
+  var rows=dayEvents.slice().sort(function(a,b){return new Date(a.occurred_at)-new Date(b.occurred_at);});
   h+='<div class="card"><div class="tl-head"><h2>'+selTitle+'</h2><span class="sub">'+fmtDate(selDay+"T12:00:00")+'</span></div>'+
     daySummaryChips(selDay,dayEvents);
   if(rows.length)h+='<div class="tl-list">'+rows.map(tlRow).join("")+'</div>';
-  else h+='<div class="empty">'+(dayEvents.length?"呢日未有呢類記錄，揀返「全部」或者換一日睇。":selDay===today?"今日未有記錄，撳上面快速記錄加第一筆。":"呢日未有記錄，換一日睇吓。")+'</div>';
+  else h+='<div class="empty">'+(selDay===today?"今日未有記錄，撳上面快速記錄加第一筆。":"呢日未有記錄，換一日睇吓。")+'</div>';
+  h+='</div>';
+  h+=multiDayView();
+  return h;
+}
+
+/* ---------- 多日記錄: one type across a date range ----------
+   For showing the doctor e.g. every feed this week. Default: 飲奶,
+   most recent three days (today + previous two). Pick a single type
+   and/or a start–end range (presets for 最近三日 / 最近七日). Days are
+   newest first, entries within a day in time order, each day with its
+   own subtotal. Range is capped at 31 days so the list stays readable. */
+function multiRange(){
+  var today=todayStr();
+  var to=S.multiTo?clampHistoryDay(S.multiTo):today;
+  var from=S.multiFrom?clampHistoryDay(S.multiFrom):shiftDay(today,-2);
+  if(from>to){var t=from;from=to;to=t;}
+  var birth=S.profile&&S.profile.birth_date?S.profile.birth_date:null;
+  if(birth&&to<birth)to=birth;
+  if(birth&&from<birth)from=birth;
+  if(from>to)from=to;
+  var capped=false;
+  if((new Date(to)-new Date(from))/86400000>30){from=shiftDay(to,-30);capped=true;}
+  return{from:from,to:to,capped:capped,
+    days:Math.round((new Date(to)-new Date(from))/86400000)+1};
+}
+function sleepMinutesOn(dayStr,evts){
+  var mins=0;
+  evts.forEach(function(e){
+    var start=new Date(e.occurred_at);
+    var dayEnd=new Date(dayStr+"T23:59:59");
+    var end=e.ended_at?new Date(e.ended_at):new Date(Math.min(Date.now(),dayEnd.getTime()));
+    mins+=Math.max(0,(end-start)/60000);
+  });
+  return mins;
+}
+/* per-day subtotal chips for the chosen type */
+function multiDaySubtotal(type,dayStr,evts){
+  if(!evts.length)return "";
+  var chips=['<span class="sumchip"><b>'+evts.length+' 次</b></span>'];
+  if(type==="feed"){
+    var milk=evts.reduce(function(s,e){return s+Number(e.amount_ml||0);},0);
+    chips.push('<span class="sumchip">共 <b>'+milk+' ml</b></span>');
+    if(milk>0)chips.push('<span class="sumchip">平均每餐 <b>'+Math.round(milk/evts.length)+' ml</b></span>');
+  }else if(type==="diaper"){
+    var pee=evts.filter(function(e){return String(e.diaper_type||"").indexOf("濕片")>=0;}).length;
+    var poop=evts.filter(function(e){return String(e.diaper_type||"").indexOf("便便")>=0;}).length;
+    if(pee)chips.push('<span class="sumchip">濕片 <b>'+pee+' 次</b></span>');
+    if(poop)chips.push('<span class="sumchip">便便 <b>'+poop+' 次</b></span>');
+  }else if(type==="sleep"){
+    var mins=sleepMinutesOn(dayStr,evts);
+    if(mins>=1)chips.push('<span class="sumchip">共瞓 <b>'+durText(mins)+'</b></span>');
+  }else if(type==="solid_food"){
+    var amt=evts.reduce(function(s,e){return s+Number(e.amount_ml||0);},0);
+    if(amt>0)chips.push('<span class="sumchip">共 <b>'+amt+' 克／ml</b></span>');
+  }else if(type==="weight"){
+    var last=evts[evts.length-1];
+    if(last.weight_kg)chips.push('<span class="sumchip">最新 <b>'+weightText(last.weight_kg)+'</b></span>');
+  }else if(type==="activity"){
+    var gasMin=evts.reduce(function(s,e){return s+Number(e.duration_min||0);},0);
+    if(gasMin>0)chips.push('<span class="sumchip">共 <b>'+durText(gasMin)+'</b></span>');
+  }else if(type==="temperature"){
+    var temps=evts.map(function(e){return Number(e.temp_c);}).filter(function(v){return v>0;});
+    if(temps.length)chips.push('<span class="sumchip">最高 <b>'+Math.max.apply(null,temps).toFixed(1)+'°C</b></span>');
+  }
+  return '<div class="sumchips">'+chips.join("")+'</div>';
+}
+/* whole-range summary line, the bit a doctor asks about first */
+function multiRangeSummary(type,evts,range){
+  var label=TYPES[type].label;
+  if(!evts.length)return "呢段日子未有"+label+"記錄。";
+  var txt=label+"共 "+evts.length+" 次";
+  if(type==="feed"){
+    var milk=evts.reduce(function(s,e){return s+Number(e.amount_ml||0);},0);
+    txt+=" · 共 "+milk+" ml · 平均每日 "+Math.round(milk/range.days)+" ml · 平均每餐 "+Math.round(milk/evts.length)+" ml";
+  }else if(type==="diaper"){
+    var pee=evts.filter(function(e){return String(e.diaper_type||"").indexOf("濕片")>=0;}).length;
+    var poop=evts.filter(function(e){return String(e.diaper_type||"").indexOf("便便")>=0;}).length;
+    txt+=" · 濕片 "+pee+" 次 · 便便 "+poop+" 次";
+  }else if(type==="sleep"){
+    var mins=0,byDay={};
+    evts.forEach(function(e){var d=todayStr(new Date(e.occurred_at));(byDay[d]=byDay[d]||[]).push(e);});
+    Object.keys(byDay).forEach(function(d){mins+=sleepMinutesOn(d,byDay[d]);});
+    if(mins>=1)txt+=" · 共瞓 "+durText(mins)+" · 平均每日 "+durText(mins/range.days);
+  }else if(type==="activity"){
+    var gasMin=evts.reduce(function(s,e){return s+Number(e.duration_min||0);},0);
+    if(gasMin>0)txt+=" · 共 "+durText(gasMin);
+  }else if(type==="weight"){
+    var sorted=evts.slice().sort(function(a,b){return new Date(a.occurred_at)-new Date(b.occurred_at);});
+    var last=sorted[sorted.length-1];
+    if(last.weight_kg)txt+=" · 最新 "+weightText(last.weight_kg);
+  }else if(type==="temperature"){
+    var temps=evts.map(function(e){return Number(e.temp_c);}).filter(function(v){return v>0;});
+    if(temps.length)txt+=" · 最高 "+Math.max.apply(null,temps).toFixed(1)+"°C";
+  }
+  return txt;
+}
+function multiDayView(){
+  var type=TYPES[S.multiType]?S.multiType:"feed";S.multiType=type;
+  var range=multiRange(),today=todayStr(),yesterday=shiftDay(today,-1);
+  var birth=S.profile&&S.profile.birth_date?S.profile.birth_date:null;
+  var isRecent=function(n){return range.to===today&&range.from===shiftDay(today,-(n-1));};
+  var h='<div class="card"><h2>多日記錄</h2>'+
+    '<p class="sub" style="margin:0">揀一個種類，睇一段日子入面每一筆。覆診時醫生問呢星期每餐飲幾多奶，揀「飲奶」加日期時段就直接俾佢睇。</p>'+
+    '<div class="chips" role="group" aria-label="多日記錄種類">'+
+    Object.keys(TYPES).map(function(t){return '<button data-multi-type="'+t+'" class="'+(type===t?"on":"")+'" aria-pressed="'+(type===t)+'">'+TYPES[t].label+'</button>';}).join("")+'</div>'+
+    '<div class="chips" role="group" aria-label="日期時段快捷揀選" style="margin-top:0">'+
+    '<button data-multi-preset="3" class="'+(isRecent(3)?"on":"")+'">最近三日</button>'+
+    '<button data-multi-preset="7" class="'+(isRecent(7)?"on":"")+'">最近七日</button></div>'+
+    '<div class="range-grid">'+
+    '<div><label for="multiFrom">開始日期</label><input type="date" id="multiFrom" value="'+range.from+'" max="'+today+'"'+(birth?' min="'+birth+'"':"")+'></div>'+
+    '<div><label for="multiTo">結束日期</label><input type="date" id="multiTo" value="'+range.to+'" max="'+today+'"'+(birth?' min="'+birth+'"':"")+'></div></div>'+
+    '<p class="sub" style="margin:8px 0 0">顯示緊 '+fmtDate(range.from+"T12:00:00")+' 至 '+fmtDate(range.to+"T12:00:00")+'（共 '+range.days+' 日）'+
+    (range.capped?"。一次最多顯示 31 日，已自動收窄時段":"")+'</p>';
+  var inRange=S.events.filter(function(e){
+    if(e.type!==type)return false;
+    var d=todayStr(new Date(e.occurred_at));
+    return d>=range.from&&d<=range.to;
+  });
+  h+='<p style="margin:10px 0 0"><b>'+esc(multiRangeSummary(type,inRange,range))+'</b></p>';
+  var byDay={};
+  inRange.forEach(function(e){var d=todayStr(new Date(e.occurred_at));(byDay[d]=byDay[d]||[]).push(e);});
+  for(var i=0;i<range.days;i++){
+    var day=shiftDay(range.to,-i);
+    var evts=(byDay[day]||[]).slice().sort(function(a,b){return new Date(a.occurred_at)-new Date(b.occurred_at);});
+    var title=day===today?"今日":day===yesterday?"昨日":fmtDate(day+"T12:00:00");
+    h+='<div class="multi-day"><div class="tl-head"><h3>'+title+'</h3>'+
+      (title!==fmtDate(day+"T12:00:00")?'<span class="sub">'+fmtDate(day+"T12:00:00")+'</span>':"")+'</div>'+
+      multiDaySubtotal(type,day,evts);
+    if(evts.length)h+='<div class="tl-list">'+evts.map(tlRow).join("")+'</div>';
+    else h+='<p class="multi-empty">呢日無'+TYPES[type].label+'記錄。</p>';
+    h+='</div>';
+  }
   h+='</div>';
   return h;
 }
@@ -1443,7 +1579,25 @@ function bindView(){
     if(S.pushStatus==="unknown")refreshPushStatus();
     nb.onclick=function(){enablePush(nb);};
   }
-  document.querySelectorAll("[data-ft]").forEach(function(b){b.onclick=function(){S.filterType=b.dataset.ft;render();};});
+  document.querySelectorAll("[data-multi-type]").forEach(function(b){b.onclick=function(){S.multiType=b.dataset.multiType;render();};});
+  document.querySelectorAll("[data-multi-preset]").forEach(function(b){b.onclick=function(){
+    var n=Number(b.dataset.multiPreset);
+    if(n===3){S.multiFrom=null;S.multiTo=null;}
+    else{S.multiTo=todayStr();S.multiFrom=shiftDay(todayStr(),-(n-1));}
+    render();};});
+  var mf=$("multiFrom"),mt=$("multiTo");
+  if(mf)mf.onchange=function(){
+    if(!mf.value){render();return;}
+    var eff=multiRange(),v=clampHistoryDay(mf.value);
+    S.multiFrom=v;S.multiTo=S.multiTo?clampHistoryDay(S.multiTo):eff.to;
+    if(v>S.multiTo)S.multiTo=v;
+    render();};
+  if(mt)mt.onchange=function(){
+    if(!mt.value){render();return;}
+    var eff=multiRange(),v=clampHistoryDay(mt.value);
+    S.multiTo=v;S.multiFrom=S.multiFrom?clampHistoryDay(S.multiFrom):eff.from;
+    if(v<S.multiFrom)S.multiFrom=v;
+    render();};
   var fd=$("filterDate");if(fd)fd.onchange=function(){S.filterDate=clampHistoryDay(fd.value);S._resetScroll=true;render();};
   document.querySelectorAll("[data-gt]").forEach(function(b){b.onclick=function(){S.growthTab=b.dataset.gt;render();};});
   document.querySelectorAll("[data-mt]").forEach(function(b){b.onclick=function(){S.memTab=b.dataset.mt;render();};});
