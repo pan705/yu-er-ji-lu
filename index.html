@@ -203,6 +203,12 @@ body.dark .photo-btn{background:var(--bg)}
 .photo-existing p{margin:6px 0 0}
 .empty{text-align:center;color:var(--mut);padding:36px 12px;font-size:15px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:99px;font-weight:500;z-index:90;max-width:92vw;text-align:center}
+img[data-zoom]{cursor:zoom-in}
+.lightbox{position:fixed;inset:0;height:100vh;height:100dvh;background:rgba(10,8,6,.94);z-index:100;overflow:hidden;touch-action:none;overscroll-behavior:none}
+.lightbox-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+.lightbox img{max-width:100vw;max-height:100vh;max-height:100dvh;object-fit:contain;display:block;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;will-change:transform;transform-origin:center center;touch-action:none}
+.lightbox-close{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:14px;width:48px;height:48px;min-height:48px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;z-index:2}
+.lightbox-hint{position:absolute;left:0;right:0;bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));text-align:center;color:rgba(255,255,255,.82);font-size:14px;pointer-events:none;padding:0 16px}
 .hidden{display:none!important}
 .auth{flex:1;min-height:0;width:100%;max-width:420px;margin:0 auto;padding:9vh 20px 28px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 .auth h1{font-size:26px}
@@ -254,6 +260,7 @@ body.dark .stat-track{background:var(--bg)}
 <div id="app"></div>
 <div id="sheet"></div>
 <div id="toast" class="toast hidden"></div>
+<div id="lightbox"></div>
 
 <script>
 "use strict";
@@ -399,7 +406,7 @@ function photoPicker(id,heading,opts){
   '<p class="sub photo-pick-status"><span class="photo-status-text">'+esc(opts.hint||"未揀相。可以即時影，或者喺相簿揀之前影好嘅相。")+'</span> '+
   '<button type="button" class="photo-clear hidden">移除已揀相</button></p>'+
   '<div class="photo-preview"></div>'+
-  (opts.existingSrc?'<div class="photo-existing"><img src="'+opts.existingSrc+'" alt="'+esc(opts.existingAlt||"目前相片")+'"><p class="sub">目前相片，揀新相儲存後會取代。</p></div>':"")+
+  (opts.existingSrc?'<div class="photo-existing"><img data-zoom="1" title="㩒放大" src="'+opts.existingSrc+'" alt="'+esc(opts.existingAlt||"目前相片")+'"><p class="sub">目前相片，揀新相儲存後會取代。</p></div>':"")+
   '</div>';
 }
 function pickedFiles(id){
@@ -437,7 +444,7 @@ function bindPhotoPickers(){
       if(existing)existing.classList.add("hidden");
       chosen.slice(0,9).forEach(function(c){
         var url=URL.createObjectURL(c.file);urls.push(url);
-        var img=document.createElement("img");img.src=url;img.alt="已揀相片預覽";
+        var img=document.createElement("img");img.src=url;img.alt="已揀相片預覽";img.dataset.zoom="1";img.title="㩒放大";
         preview.appendChild(img);
       });
     }
@@ -452,6 +459,116 @@ async function autoDeduct(type){
       await sb.from("inventory_items").update({quantity:q,updated_at:new Date().toISOString()}).eq("id",it.id);
     }}
 }
+
+
+/* ---------- photo lightbox: tap any photo to view full-screen ----------
+   Pinch to zoom, drag to pan while zoomed, double-tap toggles zoom,
+   tap the background / close button / Esc to close. The delegated
+   capture-phase click below stops the tap from also opening the
+   record's edit sheet (timeline rows open editing on click). */
+var LB=null;
+function openLightbox(src,alt){
+  closeLightbox();
+  var box=$("lightbox");
+  box.innerHTML='<div class="lightbox" role="dialog" aria-modal="true" aria-label="相片放大">'+
+    '<div class="lightbox-stage"><img alt="'+esc(alt||"相片")+'" draggable="false"></div>'+
+    '<button type="button" class="lightbox-close" aria-label="關閉大圖">✕</button>'+
+    '<div class="lightbox-hint">雙指縮放 · 放大後可拖移 · 雙擊放大／還原 · 㩒背景關閉</div></div>';
+  var root=box.firstChild,stage=root.querySelector(".lightbox-stage"),img=root.querySelector("img");
+  img.src=src;
+  var st={scale:1,tx:0,ty:0,pointers:{},pinch:null,lastTap:0,tapTimer:null,moved:false,downAt:0,downX:0,downY:0,downTarget:null};
+  LB={root:root,state:st};
+  function apply(){img.style.transform="translate("+st.tx+"px,"+st.ty+"px) scale("+st.scale+")";}
+  function clampPan(){
+    var maxX=Math.max(0,(img.clientWidth*st.scale-window.innerWidth)/2);
+    var maxY=Math.max(0,(img.clientHeight*st.scale-window.innerHeight)/2);
+    st.tx=Math.max(-maxX,Math.min(maxX,st.tx));
+    st.ty=Math.max(-maxY,Math.min(maxY,st.ty));
+  }
+  function zoomAt(cx,cy,next){
+    next=Math.max(1,Math.min(5,next));
+    var ox=cx-window.innerWidth/2,oy=cy-window.innerHeight/2;
+    var px=(ox-st.tx)/st.scale,py=(oy-st.ty)/st.scale;
+    st.scale=next;st.tx=ox-px*next;st.ty=oy-py*next;
+    if(next===1){st.tx=0;st.ty=0;}
+    clampPan();apply();
+  }
+  function pts(){return Object.keys(st.pointers).map(function(k){return st.pointers[k];});}
+  stage.addEventListener("pointerdown",function(ev){
+    ev.preventDefault();
+    try{stage.setPointerCapture(ev.pointerId);}catch(e){}
+    st.pointers[ev.pointerId]={x:ev.clientX,y:ev.clientY};
+    var list=pts();
+    if(list.length===1){st.moved=false;st.downAt=Date.now();st.downX=ev.clientX;st.downY=ev.clientY;st.downTarget=ev.target;}
+    if(list.length===2){
+      var dx=list[0].x-list[1].x,dy=list[0].y-list[1].y;
+      st.pinch={dist:Math.max(1,Math.hypot(dx,dy)),scale:st.scale,
+        midX:(list[0].x+list[1].x)/2,midY:(list[0].y+list[1].y)/2};
+      st.moved=true;clearTimeout(st.tapTimer);
+    }
+  });
+  stage.addEventListener("pointermove",function(ev){
+    var prev=st.pointers[ev.pointerId];if(!prev)return;
+    var dx=ev.clientX-prev.x,dy=ev.clientY-prev.y;
+    st.pointers[ev.pointerId]={x:ev.clientX,y:ev.clientY};
+    var list=pts();
+    if(list.length===2&&st.pinch){
+      var ddx=list[0].x-list[1].x,ddy=list[0].y-list[1].y;
+      var dist=Math.max(1,Math.hypot(ddx,ddy));
+      var midX=(list[0].x+list[1].x)/2,midY=(list[0].y+list[1].y)/2;
+      st.tx+=midX-st.pinch.midX;st.ty+=midY-st.pinch.midY;
+      st.pinch.midX=midX;st.pinch.midY=midY;
+      zoomAt(midX,midY,st.pinch.scale*dist/st.pinch.dist);
+    }else if(list.length===1){
+      if(Math.hypot(ev.clientX-st.downX,ev.clientY-st.downY)>8)st.moved=true;
+      if(st.scale>1&&st.moved){st.tx+=dx;st.ty+=dy;clampPan();apply();}
+    }
+  });
+  function endPointer(ev){
+    var wasPinch=!!st.pinch&&pts().length>=2;
+    delete st.pointers[ev.pointerId];
+    if(pts().length<2)st.pinch=null;
+    if(ev.type!=="pointerup"||wasPinch||pts().length)return;
+    if(st.moved||Date.now()-st.downAt>500)return;
+    /* a clean tap */
+    if(st.downTarget===stage){closeLightbox();return;}
+    var now=Date.now();
+    if(now-st.lastTap<320){ /* double tap: toggle zoom at the tap point */
+      clearTimeout(st.tapTimer);st.lastTap=0;
+      zoomAt(ev.clientX,ev.clientY,st.scale>1?1:2.5);
+    }else{
+      st.lastTap=now;
+      clearTimeout(st.tapTimer);
+      st.tapTimer=setTimeout(function(){if(st.scale===1)closeLightbox();},320);
+    }
+  }
+  stage.addEventListener("pointerup",endPointer);
+  stage.addEventListener("pointercancel",endPointer);
+  stage.addEventListener("wheel",function(ev){
+    ev.preventDefault();
+    zoomAt(ev.clientX,ev.clientY,st.scale*(ev.deltaY<0?1.15:1/1.15));
+  },{passive:false});
+  root.querySelector(".lightbox-close").addEventListener("click",function(ev){
+    ev.stopPropagation();closeLightbox();
+  });
+  var closeBtn=root.querySelector(".lightbox-close");
+  if(closeBtn&&closeBtn.focus)closeBtn.focus();
+}
+function closeLightbox(){
+  if(LB&&LB.state)clearTimeout(LB.state.tapTimer);
+  LB=null;$("lightbox").innerHTML="";
+}
+document.addEventListener("click",function(ev){
+  var img=ev.target&&ev.target.closest?ev.target.closest("img[data-zoom]"):null;
+  if(!img)return;
+  ev.preventDefault();ev.stopPropagation();
+  openLightbox(img.currentSrc||img.src,img.alt);
+},true);
+document.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape"&&LB)closeLightbox();
+});
+/* iOS Safari pinch gesture: keep it for the lightbox, not page zoom */
+document.addEventListener("gesturestart",function(ev){if(LB)ev.preventDefault();});
 
 /* ---------- render shell ---------- */
 function render(){
@@ -693,7 +810,7 @@ function evtDetail(e){
   return parts.join(" · ");
 }
 function evtRow(e){
-  var img=e.photo_path&&S.signed[e.photo_path]?'<br><img class="thumb" src="'+S.signed[e.photo_path]+'" alt="'+(e.type==="solid_food"?"副食品相片":"換尿片觀察相片")+'">':"";
+  var img=e.photo_path&&S.signed[e.photo_path]?'<br><img data-zoom="1" title="㩒放大" class="thumb" src="'+S.signed[e.photo_path]+'" alt="'+(e.type==="solid_food"?"副食品相片":"換尿片觀察相片")+'">':"";
   return '<div class="evt"><div class="dot">'+icon(e.type)+'</div><div class="body"><b>'+TYPES[e.type].label+'</b> '+(evtDetail(e)?esc(evtDetail(e)):"")+
   '<div class="meta">'+fmtDT(e.occurred_at)+' · '+esc(e.caregiver||"")+' 記錄</div>'+img+'</div>'+
   '<button class="iconbtn" data-edit="'+e.id+'" aria-label="編輯"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button></div>';
@@ -720,7 +837,7 @@ function displayEnd(e){
 function tlRow(e){
   var live=isLiveEvent(e),end=displayEnd(e);
   var detail=evtDetail(e).replace("飲緊…","").replace("瞓緊…","").replace("做緊…","").replace(/ · $/,"").trim();
-  var img=e.photo_path&&S.signed[e.photo_path]?'<img class="thumb" src="'+S.signed[e.photo_path]+'" alt="'+(e.type==="solid_food"?"副食品相片":"換尿片觀察相片")+'">':"";
+  var img=e.photo_path&&S.signed[e.photo_path]?'<img data-zoom="1" title="㩒放大" class="thumb" src="'+S.signed[e.photo_path]+'" alt="'+(e.type==="solid_food"?"副食品相片":"換尿片觀察相片")+'">':"";
   return '<div class="tl-row" data-edit-row="'+e.id+'" role="button" tabindex="0" aria-label="編輯'+TYPES[e.type].label+'記錄">'+
     '<div class="tl-time">'+fmtTime(e.occurred_at)+
       (end&&fmtTime(end)!==fmtTime(e.occurred_at)?'<span class="tl-end">~ '+fmtTime(end)+'</span>':"")+'</div>'+
@@ -1322,7 +1439,7 @@ function memoriesView(){
     '<div style="height:12px"></div><button class="btn" id="memUpload">上傳相片</button>'+
     '<p class="sub" style="margin:10px 0 0">撳相片右上角星星，就會收入黃金記憶球。換尿片觀察相唔會入呢度。</p></div>';
   h+='<div class="card">'+(list.length?'<div class="photos">'+list.map(function(p){
-    return '<figure>'+(S.signed[p.path]?'<img src="'+S.signed[p.path]+'" alt="'+esc(p.caption||"寶寶相片")+'">':'<div class="empty">載入中…</div>')+
+    return '<figure>'+(S.signed[p.path]?'<img data-zoom="1" title="㩒放大" src="'+S.signed[p.path]+'" alt="'+esc(p.caption||"寶寶相片")+'">':'<div class="empty">載入中…</div>')+
     '<button class="star '+(p.starred?"on":"")+'" data-star="'+p.id+'" aria-label="黃金記憶球">'+(p.starred?"★":"☆")+'</button>'+
     '<figcaption>'+fmtDate(p.taken_at||p.created_at)+(p.caption?" · "+esc(p.caption):"")+'<br>'+esc(p.caregiver||"")+' 上傳 <button data-photo-del="'+p.id+'" style="color:var(--bad);font-weight:700;min-height:32px;padding:2px 6px">刪除</button></figcaption></figure>';
   }).join("")+'</div>':'<div class="empty">'+(S.memTab==="star"?"未有黃金記憶球相片，撳相片上嘅星加精選。":"未有相片，上傳第一張寶寶相啦。")+'</div>')+'</div>';
