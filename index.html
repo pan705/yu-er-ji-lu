@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="育兒記錄">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#FAF7F2">
+<meta name="app-version" content="19">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -16,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 <style>
 /* Warm neutral, one accent (terracotta). Sections separated by rules and
    whitespace, not cards. Dark mode is the primary night-feeding surface:
@@ -180,6 +181,7 @@ body.dark .sheet{background:var(--surface)}
 .photos figure{margin:0;position:relative}
 .photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
 .photos figcaption{font-size:13px;color:var(--mut);margin-top:5px;line-height:1.5}
+.photos figcaption button{min-height:44px}
 .photos .star{position:absolute;top:4px;right:4px;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:18px;min-height:44px}
 .photos .star.on{color:#ffd54a}
 /* photo picker: one 加相 button with plain accept="image/*" and no
@@ -196,7 +198,7 @@ body.dark .photo-btn{background:var(--bg)}
 .photo-btn svg{flex:none}
 .photo-file{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;overflow:hidden}
 .photo-pick-status{margin:8px 0 0}
-.photo-clear{color:var(--bad);font-weight:500;padding:2px 4px;min-height:36px;font-size:14px}
+.photo-clear{color:var(--bad);font-weight:500;padding:2px 8px;min-height:44px;font-size:14px}
 .photo-preview{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .photo-preview img,.photo-existing img{width:96px;height:96px;object-fit:cover;border-radius:12px;display:block}
 .photo-existing{margin-top:8px}
@@ -204,6 +206,13 @@ body.dark .photo-btn{background:var(--bg)}
 .empty{text-align:center;color:var(--mut);padding:36px 12px;font-size:15px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:99px;font-weight:500;z-index:90;max-width:92vw;text-align:center}
 img[data-zoom]{cursor:zoom-in}
+img[data-photo-path]{background:var(--surface)}
+.photo-state{display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--mut);border:1px dashed var(--line);border-radius:10px;font-size:13px;line-height:1.4;text-align:center;padding:6px;min-height:44px;width:100%}
+.photos .photo-state{aspect-ratio:1}
+.photo-state.thumb{width:64px;height:64px;margin-top:8px;flex:none}
+.photo-existing .photo-state{width:96px;height:96px}
+button.photo-state{cursor:pointer;font-weight:500}
+.version-tag{font-size:12px;color:var(--mut);white-space:nowrap}
 .lightbox{position:fixed;inset:0;height:100vh;height:100dvh;background:rgba(10,8,6,.94);z-index:100;overflow:hidden;touch-action:none;overscroll-behavior:none}
 .lightbox-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
 .lightbox img{max-width:100vw;max-height:100vh;max-height:100dvh;object-fit:contain;display:block;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;will-change:transform;transform-origin:center center;touch-action:none}
@@ -264,6 +273,7 @@ body.dark .stat-track{background:var(--bg)}
 
 <script>
 "use strict";
+var APP_VERSION="19";
 var SUPA_URL="https://tnabttwukwoamewkcidk.supabase.co";
 var SUPA_KEY="sb_publishable_8a_6F6mTrnCi4E7_5AV9XA_CPL18Hdj";
 var VAPID_PUBLIC_KEY="BLU7SroBpQGJXVTSWrdvNohNkI_Vu3J-M83LHvvWIz52pEZBbBYIT9m4HX4dn3ifYJYj99ZTxrIfpGXFebmW1ok";
@@ -271,15 +281,17 @@ var sb=null;
 try{ sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); }catch(e){}
 
 var S={
-  user:null, profile:null, events:[], inventory:[], photos:[], signed:{},
+  user:null, profile:null, events:[], inventory:[], photos:[], signed:{}, signedAt:{}, signFailed:{},
   view:"home", caregiver:localStorage.getItem("caregiver")||"爸爸",
   unit:localStorage.getItem("unit")||"kg", dark:localStorage.getItem("dark"),
   filterDate:todayStr(), multiType:"feed", multiFrom:null, multiTo:null, growthTab:"weight", memTab:"all",
   statsDay:todayStr(), statsType:"feed", statsRange:7, statsMode:"chart",
   authMode:"login", loading:true, dueNotifiedFor:null, reloadTimer:null,
-  pushStatus:"unknown", pushMsg:""
+  pushStatus:"unknown", pushMsg:"", loadError:null, _busy:{}, _today:todayStr()
 };
 if(S.dark==="1"||(S.dark===null&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches))document.body.classList.add("dark");
+function syncThemeColor(){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",document.body.classList.contains("dark")?"#1C1917":"#FAF7F2");}
+syncThemeColor();
 
 var TYPES={
   feed:{label:"飲奶",icon:'<path d="M9 3h6M10 3v4l-2 3v9a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-9l-2-3V3"/>'},
@@ -298,7 +310,125 @@ function icon(t,size){return '<svg width="'+(size||22)+'" height="'+(size||22)+'
 function navIcon(p){return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function $(id){return document.getElementById(id);}
-function toast(msg){var t=$("toast");t.textContent=msg;t.classList.remove("hidden");clearTimeout(t._h);t._h=setTimeout(function(){t.classList.add("hidden");},2800);}
+function toast(msg,ms){var t=$("toast");t.textContent=msg;t.classList.remove("hidden");clearTimeout(t._h);t._h=setTimeout(function(){t.classList.add("hidden");},ms||2800);}
+
+/* ---------- app update: never sit on a stale cached build ----------
+   The page carries its version in <meta name="app-version"> and
+   APP_VERSION (keep both in step). On boot / returning to the
+   foreground / back online we fetch our own HTML bypassing caches
+   and compare versions; the service worker (sw.js, network-first
+   navigation + skipWaiting + clients.claim) is also registered on
+   boot and asked to update. A newer build reloads the page exactly
+   once: a sessionStorage guard stops reload loops if a cache still
+   serves the old build, and the reload is deferred while a sheet,
+   the lightbox, a half-filled form or a save is in progress. */
+function versionIsNewer(remote,current){
+  var a=String(remote||"").split("."),b=String(current||"").split(".");
+  for(var i=0;i<Math.max(a.length,b.length);i++){
+    var x=parseInt(a[i],10)||0,y=parseInt(b[i],10)||0;
+    if(x!==y)return x>y;
+  }
+  return false;
+}
+function formDirtyForUpdate(){
+  if($("sheet").innerHTML||$("lightbox").innerHTML)return true;
+  for(var k in S._busy)if(S._busy[k])return true;
+  var ae=document.activeElement;
+  if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.type!=="date"&&ae.type!=="checkbox")return true;
+  var dirty=false;
+  document.querySelectorAll('input[type="file"]').forEach(function(inp){if(inp.files&&inp.files.length)dirty=true;});
+  ["memCaption","authEmail","authPass","pfName"].forEach(function(id){
+    var el=$(id);if(el&&el.value&&el.value.trim())dirty=true;});
+  return dirty;
+}
+function scheduleUpdateReload(key){
+  if(!key)return;
+  if(S._updatePendingKey!==key){S._updatePendingKey=key;S._updateToasted=false;}
+  tryApplyPendingUpdate();
+}
+function tryApplyPendingUpdate(){
+  var key=S._updatePendingKey;if(!key)return;
+  if(formDirtyForUpdate()){
+    if(!S._updateToasted){S._updateToasted=true;
+      toast("有新版本，填完而家呢頁會自動更新",5000);}
+    return;
+  }
+  var guard=null;
+  try{guard=JSON.parse(sessionStorage.getItem("app-update-reload")||"null");}catch(e){}
+  if(guard&&guard.key===key&&Date.now()-guard.at<180000){
+    /* already reloaded for this version and still on the old build:
+       a cache is holding it. Do not loop; ask for a full reopen. */
+    S._updatePendingKey=null;
+    toast("新版本已推出，請完全閂咗 app 再開一次",6000);
+    return;
+  }
+  try{sessionStorage.setItem("app-update-reload",JSON.stringify({key:key,at:Date.now()}));}catch(e){}
+  S._updatePendingKey=null;
+  try{
+    var url=new URL(window.location.href);
+    url.searchParams.set("_appv",key);
+    window.location.replace(url.toString());
+  }catch(e){window.location.reload();}
+}
+async function checkForUpdate(force){
+  if(!/^https?:$/.test(window.location.protocol))return;
+  var now=Date.now();
+  if(!force&&S._lastUpdateCheck&&now-S._lastUpdateCheck<60000)return;
+  S._lastUpdateCheck=now;
+  try{
+    var url=new URL(window.location.href);
+    url.searchParams.delete("_appv");
+    url.searchParams.set("_vcheck",String(now));
+    var r=await fetch(url.toString(),{cache:"no-store",headers:{"Cache-Control":"no-cache"}});
+    if(!r.ok)return;
+    var text=await r.text();
+    var m=text.match(/<meta\s+name="app-version"\s+content="([^"]+)"/);
+    if(m&&versionIsNewer(m[1],APP_VERSION))scheduleUpdateReload(m[1]);
+  }catch(e){/* offline or sandboxed: stay on this build */}
+}
+function registerServiceWorkerForUpdates(){
+  if(!("serviceWorker" in navigator))return;
+  var hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange",function(){
+    if(hadController)scheduleUpdateReload("sw");
+  });
+  var regPromise;
+  try{regPromise=navigator.serviceWorker.register("sw.js",{updateViaCache:"none"});}
+  catch(e){regPromise=navigator.serviceWorker.register("sw.js");}
+  regPromise.then(function(reg){
+    S._swReg=reg;
+    reg.addEventListener("updatefound",function(){
+      var worker=reg.installing;if(!worker)return;
+      worker.addEventListener("statechange",function(){
+        if(worker.state==="installed"&&hadController)scheduleUpdateReload("sw");
+      });
+    });
+    if(reg.update)reg.update().catch(function(){});
+  }).catch(function(){/* no sw.js on this host (e.g. preview): version fetch above still guards */});
+}
+function stripUpdateParams(){
+  try{
+    var url=new URL(window.location.href);
+    if(url.searchParams.has("_appv")||url.searchParams.has("_vcheck")){
+      url.searchParams.delete("_appv");url.searchParams.delete("_vcheck");
+      window.history.replaceState(null,"",url.toString());
+    }
+  }catch(e){}
+}
+/* two-tap confirm for destructive one-tap buttons */
+function armConfirm(btn,label){
+  if(!btn)return true;
+  if(btn.dataset.armed==="1"&&Date.now()-Number(btn.dataset.armedAt||0)<4000)return true;
+  btn.dataset.armed="1";btn.dataset.armedAt=String(Date.now());
+  if(!btn.dataset.origText)btn.dataset.origText=btn.textContent;
+  btn.textContent=label||"確定？再㩒一次";
+  clearTimeout(btn._armH);
+  btn._armH=setTimeout(function(){
+    btn.dataset.armed="";if(btn.dataset.origText)btn.textContent=btn.dataset.origText;
+  },4000);
+  return false;
+}
+
 function fmtTime(d){d=new Date(d);return d.toLocaleTimeString("zh-Hant",{hour:"2-digit",minute:"2-digit",hour12:false});}
 function fmtDate(d){d=new Date(d);return d.toLocaleDateString("zh-Hant",{month:"numeric",day:"numeric",weekday:"short"});}
 function fmtDT(d){return fmtDate(d)+" "+fmtTime(d);}
@@ -350,28 +480,223 @@ function percentileBand(kind,val,ageM){if(ageM<=0)return"未到預產期，暫�
  if(val<lines[0])return"低過 P3，建議覆診時問醫生";if(val<lines[1])return"P3–P15 之間";if(val<=lines[3])return"P15–P85 之間（常見範圍）";if(val<=lines[4])return"P85–P97 之間";return"高過 P97，建議覆診時問醫生";}
 
 /* ---------- data ---------- */
-async function loadAll(){
+async function fetchPaged(table,orders,cap){
+  var rows=[],offset=0;
+  while(rows.length<cap){
+    var q=sb.from(table).select("*");
+    orders.forEach(function(o){q=q.order(o[0],{ascending:o[1]});});
+    var r=await q.range(offset,offset+999);
+    if(r.error)throw r.error;
+    rows=rows.concat(r.data||[]);
+    if(!r.data||r.data.length<1000)break;
+    offset+=1000;
+  }
+  return rows.slice(0,cap);
+}
+function hasPickedFiles(){
+  var found=false;
+  document.querySelectorAll('input[type="file"]').forEach(function(inp){
+    if(inp.files&&inp.files.length)found=true;});
+  return found;
+}
+async function loadAll(opts){
   if(!sb||!S.user)return;
-  var r=await Promise.all([
-    sb.from("baby_profile").select("*").eq("id",1).maybeSingle(),
-    sb.from("events").select("*").order("occurred_at",{ascending:false}).limit(1000),
-    sb.from("inventory_items").select("*").order("created_at",{ascending:true}),
-    sb.from("photos").select("*").order("taken_at",{ascending:false}).limit(300)
-  ]);
-  if(r[0].error)console.error(r[0].error);
-  S.profile=r[0].data||null;
-  S.events=r[1].data||[]; S.inventory=r[2].data||[]; S.photos=r[3].data||[];
-  S.loading=false; render(); signPhotos();
+  opts=opts||{};
+  var seq=(S._loadSeq=(S._loadSeq||0)+1);
+  try{
+    var r=await Promise.all([
+      sb.from("baby_profile").select("*").eq("id",1).maybeSingle(),
+      fetchPaged("events",[["occurred_at",false],["id",false]],10000),
+      sb.from("inventory_items").select("*").order("created_at",{ascending:true}),
+      fetchPaged("photos",[["taken_at",false],["id",false]],2000)
+    ]);
+    if(seq!==S._loadSeq)return; /* a newer load already won */
+    if(r[0].error)throw r[0].error;
+    if(r[2].error)throw r[2].error;
+    S.profile=r[0].data||null;
+    var dedupe=function(rows){var seen={},out=[];
+      (rows||[]).forEach(function(x){if(x.id&&seen[x.id])return;seen[x.id]=1;out.push(x);});
+      return out;};
+    S.events=dedupe(r[1]); S.inventory=r[2].data||[]; S.photos=dedupe(r[3]);
+    S.loading=false;S.loadError=null;S._lastLoadAt=Date.now();
+    /* never wipe a half-picked photo selection with a background sync */
+    if(!opts.forceRender&&hasPickedFiles())S._pendingRender=true;
+    else render();
+    signPhotos();
+  }catch(e){
+    if(seq!==S._loadSeq)return;
+    console.error(e);
+    S.loading=false;
+    if(S.profile||S.events.length){
+      /* keep showing the last good data instead of blanking the app
+         (or worse, showing the first-use profile form) */
+      if(!S._loadToastAt||Date.now()-S._loadToastAt>60000){
+        S._loadToastAt=Date.now();
+        toast("同步失敗，顯示緊舊資料，請檢查網絡",5000);
+      }
+    }else{
+      S.loadError=(e&&e.message)||String(e);
+      render();
+    }
+  }
+}
+/* ---------- signed photo URLs ----------
+   Supabase signed URLs live 3600s. We record when each was issued
+   and re-sign before expiry (45 min), when the page returns to the
+   foreground, and once more if an <img> actually fails to load.
+   Photos stay private: no public URLs. New URLs are swapped into
+   the DOM in place so signing never re-renders (and never wipes a
+   half-filled form or jumps the scroll position). */
+var SIGNED_TTL_SEC=3600,SIGNED_REFRESH_MS=45*60000;
+function collectPhotoPaths(){
+  var paths={};
+  S.photos.forEach(function(p){if(p.path)paths[p.path]=1;});
+  S.events.forEach(function(e){if(e.photo_path)paths[e.photo_path]=1;});
+  return paths;
+}
+function needsResign(path,now){
+  now=now||Date.now();
+  if(!S.signed[path]){
+    var failedAt=S.signFailed[path];
+    return !(failedAt&&now-failedAt<5*60000);
+  }
+  return now-(S.signedAt[path]||0)>SIGNED_REFRESH_MS;
+}
+function makePhotoImg(path,alt,cls){
+  var img=document.createElement("img");
+  img.dataset.zoom="1";img.title="㩒放大";img.alt=alt||"相片";
+  if(cls)img.className=cls;
+  img.dataset.photoPath=path;img.loading="lazy";img.decoding="async";
+  img.src=S.signed[path];
+  return img;
+}
+function photoImg(path,alt,cls){
+  if(!path)return "";
+  if(S.signed[path])
+    return '<img data-zoom="1" title="㩒放大" loading="lazy" decoding="async"'+
+      (cls?' class="'+cls+'"':"")+' data-photo-path="'+esc(path)+
+      '" src="'+esc(S.signed[path])+'" alt="'+esc(alt||"相片")+'">';
+  var failed=!!S.signFailed[path];
+  return '<button type="button" class="photo-state'+(cls?" "+cls:"")+'"'+
+    (failed?' data-photo-retry="'+esc(path)+'"':' data-photo-placeholder="'+esc(path)+'"')+
+    ' data-img-class="'+esc(cls||"")+'" data-alt="'+esc(alt||"相片")+'">'+
+    (failed?"相片載入失敗，㩒重試":"相片載入中…")+'</button>';
+}
+function applySignedToDom(path,resetRetry){
+  document.querySelectorAll("img[data-photo-path]").forEach(function(img){
+    if(img.dataset.photoPath!==path)return;
+    if(resetRetry)img.dataset.retryCount="0";
+    if(img.getAttribute("src")!==S.signed[path])img.src=S.signed[path];
+  });
+  document.querySelectorAll("[data-photo-placeholder],[data-photo-retry]").forEach(function(el){
+    var p=el.dataset.photoPlaceholder||el.dataset.photoRetry;
+    if(p!==path)return;
+    el.replaceWith(makePhotoImg(path,el.dataset.alt,el.dataset.imgClass||""));
+  });
+}
+async function resignPhoto(path,fromError){
+  if(!sb||!path)return null;
+  try{
+    var r=await sb.storage.from("baby-photos").createSignedUrl(path,SIGNED_TTL_SEC);
+    if(r.error||!r.data||!r.data.signedUrl)throw (r.error||new Error("no signed url"));
+    S.signed[path]=r.data.signedUrl;
+    S.signedAt[path]=Date.now();
+    delete S.signFailed[path];
+    applySignedToDom(path,!fromError);
+    return r.data.signedUrl;
+  }catch(e){
+    console.error(e);
+    S.signFailed[path]=Date.now();
+    return null;
+  }
 }
 async function signPhotos(){
-  var paths={};
-  S.photos.forEach(function(p){paths[p.path]=1;});
-  S.events.forEach(function(e){if(e.photo_path)paths[e.photo_path]=1;});
-  var need=Object.keys(paths).filter(function(p){return !S.signed[p];});
-  if(!need.length)return;
-  var r=await sb.storage.from("baby-photos").createSignedUrls(need,3600);
-  if(r.data){r.data.forEach(function(x){if(x.signedUrl)S.signed[x.path]=x.signedUrl;});render();}
+  if(!sb||!S.user)return;
+  if(S._signing){S._signAgain=true;return S._signing;}
+  S._signing=(async function(){
+    do{
+      S._signAgain=false;
+      var paths=collectPhotoPaths();
+      Object.keys(S.signed).forEach(function(p){
+        if(!paths[p]){delete S.signed[p];delete S.signedAt[p];delete S.signFailed[p];}});
+      var now=Date.now();
+      var need=Object.keys(paths).filter(function(p){return needsResign(p,now);});
+      for(var i=0;i<need.length;i+=100){
+        var chunk=need.slice(i,i+100);
+        try{
+          var r=await sb.storage.from("baby-photos").createSignedUrls(chunk,SIGNED_TTL_SEC);
+          if(r.error)throw r.error;
+          var seen={};
+          (r.data||[]).forEach(function(x){
+            seen[x.path]=1;
+            if(x.signedUrl&&!x.error){
+              S.signed[x.path]=x.signedUrl;
+              S.signedAt[x.path]=Date.now();
+              delete S.signFailed[x.path];
+              applySignedToDom(x.path,true);
+            }else S.signFailed[x.path]=Date.now();
+          });
+          chunk.forEach(function(p){if(!seen[p])S.signFailed[p]=Date.now();});
+        }catch(e){
+          console.error(e);
+          chunk.forEach(function(p){S.signFailed[p]=Date.now();});
+          if(!S._signToastAt||Date.now()-S._signToastAt>5*60000){
+            S._signToastAt=Date.now();
+            toast("相片連結更新失敗，請檢查網絡後㩒相重試",5000);
+          }
+        }
+      }
+      /* placeholders for paths that just failed need their retry label */
+      var failedVisible=false;
+      document.querySelectorAll("[data-photo-placeholder]").forEach(function(el){
+        if(S.signFailed[el.dataset.photoPlaceholder])failedVisible=true;});
+      if(failedVisible&&!hasPickedFiles()&&!$("sheet").innerHTML)render();
+    }while(S._signAgain);
+  })();
+  try{await S._signing;}finally{S._signing=null;}
 }
+/* an <img> that fails (expired link, network blip) re-signs its own
+   path once and retries; a second failure becomes a clear, tappable
+   retry placeholder instead of a broken-image icon or an endless loop */
+function markPhotoBroken(img){
+  var path=img.dataset.photoPath;
+  if(img.closest&&img.closest(".lightbox")){
+    img.style.opacity="0.25";
+    var hint=document.querySelector(".lightbox-hint");
+    if(hint)hint.textContent="相片載入失敗，閂咗大圖再㩒相重試";
+    return;
+  }
+  var btn=document.createElement("button");
+  btn.type="button";
+  btn.className="photo-state"+(img.className?" "+img.className:"");
+  btn.dataset.photoRetry=path;
+  btn.dataset.imgClass=img.className||"";
+  btn.dataset.alt=img.alt||"相片";
+  btn.textContent="相片載入失敗，㩒重試";
+  img.replaceWith(btn);
+}
+document.addEventListener("error",function(ev){
+  var img=ev.target;
+  if(!img||img.tagName!=="IMG"||!img.dataset||!img.dataset.photoPath)return;
+  var count=Number(img.dataset.retryCount||0);
+  if(count>=1){markPhotoBroken(img);return;}
+  img.dataset.retryCount=String(count+1);
+  var path=img.dataset.photoPath;
+  resignPhoto(path,true).then(function(url){
+    if(!url&&img.isConnected)markPhotoBroken(img);
+    else if(url&&img.isConnected&&img.getAttribute("src")!==url)img.src=url;
+  });
+},true);
+document.addEventListener("click",function(ev){
+  var btn=ev.target&&ev.target.closest?ev.target.closest("[data-photo-retry]"):null;
+  if(!btn)return;
+  ev.preventDefault();ev.stopPropagation();
+  if(btn.disabled)return;
+  btn.disabled=true;btn.textContent="重試中…";
+  resignPhoto(btn.dataset.photoRetry,false).then(function(url){
+    if(!url&&btn.isConnected){btn.disabled=false;btn.textContent="相片載入失敗，㩒重試";}
+  });
+},true);
 function scheduleReload(){clearTimeout(S.reloadTimer);S.reloadTimer=setTimeout(loadAll,350);}
 function subscribeRealtime(){
   if(!sb||S._rt)return;S._rt=true;
@@ -379,7 +704,19 @@ function subscribeRealtime(){
   ["baby_profile","events","inventory_items","photos"].forEach(function(t){
     ch.on("postgres_changes",{event:"*",schema:"public",table:t},function(){scheduleReload();});
   });
-  ch.subscribe();
+  S._rtChannel=ch;
+  ch.subscribe(function(status){
+    if(S._rtChannel!==ch)return;
+    if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){
+      if(S._rtRetry)return;
+      S._rtRetry=setTimeout(function(){
+        S._rtRetry=null;S._rt=false;
+        var old=S._rtChannel;S._rtChannel=null;
+        if(old&&sb.removeChannel)sb.removeChannel(old);
+        subscribeRealtime();loadAll();
+      },5000);
+    }
+  });
 }
 async function uploadPhoto(file,prefix){
   var ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
@@ -387,6 +724,23 @@ async function uploadPhoto(file,prefix){
   var r=await sb.storage.from("baby-photos").upload(path,file,{contentType:file.type||"image/jpeg"});
   if(r.error)throw r.error;
   return path;
+}
+async function removePhotoQuiet(path){
+  if(!path)return;
+  try{var r=await sb.storage.from("baby-photos").remove([path]);
+    if(r.error)console.error(r.error);}catch(e){console.error(e);}
+  delete S.signed[path];delete S.signedAt[path];delete S.signFailed[path];
+}
+/* fresh check before starting a timer, so two phones tapping at the
+   same moment do not both insert an open record */
+async function hasOpenEvent(type,gasOnly){
+  var r=await sb.from("events").select("id,note,occurred_at")
+    .eq("type",type).is("ended_at",null)
+    .order("occurred_at",{ascending:false}).limit(10);
+  if(r.error)throw r.error;
+  var rows=r.data||[];
+  if(gasOnly)rows=rows.filter(isGasExercise);
+  return rows.length?rows[0]:null;
 }
 /* ---------- photo picker: one 加相 button ----------
    The input deliberately has NO capture attribute: with plain
@@ -406,7 +760,10 @@ function photoPicker(id,heading,opts){
   '<p class="sub photo-pick-status"><span class="photo-status-text">'+esc(opts.hint||"未揀相。可以即時影，或者喺相簿揀之前影好嘅相。")+'</span> '+
   '<button type="button" class="photo-clear hidden">移除已揀相</button></p>'+
   '<div class="photo-preview"></div>'+
-  (opts.existingSrc?'<div class="photo-existing"><img data-zoom="1" title="㩒放大" src="'+opts.existingSrc+'" alt="'+esc(opts.existingAlt||"目前相片")+'"><p class="sub">目前相片，揀新相儲存後會取代。</p></div>':"")+
+  ((opts.existingPath||opts.existingSrc)?'<div class="photo-existing">'+
+    (opts.existingPath?photoImg(opts.existingPath,opts.existingAlt||"目前相片","")
+      :'<img data-zoom="1" title="㩒放大" src="'+opts.existingSrc+'" alt="'+esc(opts.existingAlt||"目前相片")+'">')+
+    '<p class="sub">目前相片，揀新相儲存後會取代。</p></div>':"")+
   '</div>';
 }
 function pickedFiles(id){
@@ -455,11 +812,19 @@ function bindPhotoPickers(){
 async function autoDeduct(type){
   for(var i=0;i<S.inventory.length;i++){var it=S.inventory[i];
     if(it.auto_deduct&&it.deduct_event_type===type){
-      var q=Math.max(0,Number(it.quantity||0)-Number(it.deduct_amount||1));
-      await sb.from("inventory_items").update({quantity:q,updated_at:new Date().toISOString()}).eq("id",it.id);
+      try{
+        var cur=await sb.from("inventory_items").select("quantity").eq("id",it.id).maybeSingle();
+        if(cur.error)throw cur.error;
+        var base=cur.data?Number(cur.data.quantity||0):Number(it.quantity||0);
+        var q=Math.max(0,base-Number(it.deduct_amount||1));
+        var r=await sb.from("inventory_items").update({quantity:q,updated_at:new Date().toISOString()}).eq("id",it.id);
+        if(r.error)throw r.error;
+      }catch(e){
+        console.error(e);
+        toast("記錄已儲存，但庫存自動扣減失敗，請去庫存頁手動調整",6000);
+      }
     }}
 }
-
 
 /* ---------- photo lightbox: tap any photo to view full-screen ----------
    Pinch to zoom, drag to pan while zoomed, double-tap toggles zoom,
@@ -467,7 +832,7 @@ async function autoDeduct(type){
    capture-phase click below stops the tap from also opening the
    record's edit sheet (timeline rows open editing on click). */
 var LB=null;
-function openLightbox(src,alt){
+function openLightbox(src,alt,path){
   closeLightbox();
   var box=$("lightbox");
   box.innerHTML='<div class="lightbox" role="dialog" aria-modal="true" aria-label="相片放大">'+
@@ -475,6 +840,7 @@ function openLightbox(src,alt){
     '<button type="button" class="lightbox-close" aria-label="關閉大圖">✕</button>'+
     '<div class="lightbox-hint">雙指縮放 · 放大後可拖移 · 雙擊放大／還原 · 㩒背景關閉</div></div>';
   var root=box.firstChild,stage=root.querySelector(".lightbox-stage"),img=root.querySelector("img");
+  if(path)img.dataset.photoPath=path;
   img.src=src;
   var st={scale:1,tx:0,ty:0,pointers:{},pinch:null,lastTap:0,tapTimer:null,moved:false,downAt:0,downX:0,downY:0,downTarget:null};
   LB={root:root,state:st};
@@ -562,16 +928,34 @@ document.addEventListener("click",function(ev){
   var img=ev.target&&ev.target.closest?ev.target.closest("img[data-zoom]"):null;
   if(!img)return;
   ev.preventDefault();ev.stopPropagation();
-  openLightbox(img.currentSrc||img.src,img.alt);
+  openLightbox(img.currentSrc||img.src,img.alt,img.dataset.photoPath);
 },true);
 document.addEventListener("keydown",function(ev){
-  if(ev.key==="Escape"&&LB)closeLightbox();
+  if(ev.key!=="Escape")return;
+  if(LB)closeLightbox();
+  else if($("sheet").innerHTML)closeSheet();
 });
 /* iOS Safari pinch gesture: keep it for the lightbox, not page zoom */
 document.addEventListener("gesturestart",function(ev){if(LB)ev.preventDefault();});
 
 /* ---------- render shell ---------- */
 function render(){
+  var preserveIds=["memCaption","authEmail","pfName","pfBirth","pfSex","pfDue","pfBW","pfBH","pfInterval"];
+  var preserved={},activeId=null,selStart=null,selEnd=null;
+  preserveIds.forEach(function(id){var el=$(id);if(el)preserved[id]=el.value;});
+  var ae=document.activeElement;
+  if(ae&&preserveIds.indexOf(ae.id)>=0){activeId=ae.id;
+    try{selStart=ae.selectionStart;selEnd=ae.selectionEnd;}catch(e){}}
+  renderNow();
+  preserveIds.forEach(function(id){
+    var el=$(id);
+    if(el&&preserved[id]!=null&&el.value!==preserved[id])el.value=preserved[id];
+  });
+  if(activeId){var el2=$(activeId);
+    if(el2&&document.activeElement!==el2){el2.focus();
+      try{if(selStart!=null)el2.setSelectionRange(selStart,selEnd);}catch(e){}}}
+}
+function renderNow(){
   var app=$("app");
   /* content scrolls inside .wrap now: keep the reader's place across
      realtime re-renders, unless a view switch asked for the top */
@@ -579,8 +963,11 @@ function render(){
   var prevTop=prevWrap?prevWrap.scrollTop:0;
   var resetTop=!!S._resetScroll;S._resetScroll=false;
   var restoreScroll=function(){var w=app.querySelector(".wrap");if(w)w.scrollTop=resetTop?0:prevTop;};
-  if(!sb){app.innerHTML='<div class="auth"><div class="card"><h1>育兒記錄</h1><p>連接唔到資料庫，請檢查網絡後重新整理。</p></div></div>';return;}
+  if(!sb){app.innerHTML='<div class="auth"><div class="card"><h1>育兒記錄</h1><p>連接唔到資料庫，請檢查網絡後重新整理。</p><button class="btn" id="retryLoad">重新載入</button><p class="version-tag" style="margin-top:14px">版本 v'+APP_VERSION+'</p></div></div>';
+    var rb0=$("retryLoad");if(rb0)rb0.onclick=function(){window.location.reload();};return;}
   if(S.loading){app.innerHTML='<div class="auth"><div class="card"><h1>育兒記錄</h1><p class="sub">載入中…</p></div></div>';return;}
+  if(S.loadError&&!S.profile){app.innerHTML='<div class="auth"><div class="card"><h1>育兒記錄</h1><p>載入唔到記錄：'+esc(S.loadError)+'</p><p class="sub">你嘅記錄冇唔見到，係而家連唔到資料庫。檢查網絡後再試。</p><button class="btn" id="retryLoad">再試一次</button><p class="version-tag" style="margin-top:14px">版本 v'+APP_VERSION+'</p></div></div>';
+    var rb=$("retryLoad");if(rb)rb.onclick=function(){S.loadError=null;S.loading=true;render();if(S.user)loadAll({forceRender:true});else window.location.reload();};return;}
   if(!S.user){app.innerHTML=authView();bindAuth();return;}
   if(!S.profile||!S.profile.name){app.innerHTML='<div class="wrap">'+topBar()+'<div class="card"><h2>第一次使用：寶寶資料</h2><p class="sub">填好之後，爸爸媽媽登入都睇到同一份記錄。</p>'+profileForm(S.profile||{})+'</div></div>'+bottomNav();bindCommon();bindProfileForm();restoreScroll();return;}
   var v=S.view==="history"?historyView():S.view==="stats"?statsView():S.view==="growth"?growthView():S.view==="inventory"?inventoryView():S.view==="memories"?memoriesView():homeView();
@@ -589,13 +976,13 @@ function render(){
 }
 function topBar(){
   var name=S.profile&&S.profile.name?esc(S.profile.name):"寶寶";
-  return '<div class="topbar"><div><h1>'+name+'</h1><div class="sub">'+(S.profile?esc(ageText()):"")+'</div></div><div class="sp"></div>'+
+  return '<div class="topbar"><div><h1>'+name+'</h1><div class="sub">'+(S.profile?esc(ageText()):"")+' <span class="version-tag">v'+APP_VERSION+'</span></div></div><div class="sp"></div>'+
   '<div class="seg" role="group" aria-label="身份"><button data-care="爸爸" class="'+(S.caregiver==="爸爸"?"on":"")+'">爸爸</button><button data-care="媽媽" class="'+(S.caregiver==="媽媽"?"on":"")+'">媽媽</button></div>'+
   '<button class="iconbtn" id="darkBtn" aria-label="夜晚模式">'+(document.body.classList.contains("dark")?'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg>')+'</button></div>';
 }
 function bottomNav(){
   var items=[["home","主頁",'<path d="M4 11l8-7 8 7v9H4z"/>'],["history","記錄",'<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>'],["stats","統計",'<path d="M4 20V4"/><path d="M4 20h16"/><path d="M7 15l4-5 3 3 5-7"/>'],["growth","生長",'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'],["inventory","庫存",'<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>'],["memories","回憶錄",'<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 3-2 6 4"/>']];
-  return '<nav class="bottom">'+items.map(function(i){return '<button data-view="'+i[0]+'" class="'+(S.view===i[0]?"on":"")+'">'+navIcon(i[2])+i[1]+'</button>';}).join("")+'</nav>';
+  return '<nav class="bottom" aria-label="主要分頁">'+items.map(function(i){return '<button data-view="'+i[0]+'" class="'+(S.view===i[0]?"on":"")+'"'+(S.view===i[0]?' aria-current="page"':"")+'>'+navIcon(i[2])+i[1]+'</button>';}).join("")+'</nav>';
 }
 function bindCommon(){
   document.querySelectorAll("[data-care]").forEach(function(b){b.onclick=function(){S.caregiver=b.dataset.care;localStorage.setItem("caregiver",S.caregiver);render();
@@ -605,7 +992,7 @@ function bindCommon(){
        多日記錄 = 飲奶, most recent three days */
     if(S.view==="history"){S.filterDate=todayStr();S.multiType="feed";S.multiFrom=null;S.multiTo=null;}
     S._resetScroll=true;render();};});
-  var d=$("darkBtn");if(d)d.onclick=function(){document.body.classList.toggle("dark");localStorage.setItem("dark",document.body.classList.contains("dark")?"1":"0");render();};
+  var d=$("darkBtn");if(d)d.onclick=function(){document.body.classList.toggle("dark");localStorage.setItem("dark",document.body.classList.contains("dark")?"1":"0");syncThemeColor();render();};
 }
 
 /* ---------- auth ---------- */
@@ -616,7 +1003,7 @@ function authView(){
   '<label>密碼</label><input id="authPass" type="password" autocomplete="'+(login?"current-password":"new-password")+'" placeholder="至少 6 個字元">'+
   '<div style="height:16px"></div><button class="btn" id="authBtn">'+(login?"登入":"註冊帳戶")+'</button>'+
   '<div style="height:10px"></div><button class="btn ghost" id="authToggle">'+(login?"未有帳戶？註冊":"已經有帳戶？登入")+'</button>'+
-  '<p class="sub" id="authMsg" style="margin-top:12px"></p></div></div>';
+  '<p class="sub" id="authMsg" style="margin-top:12px"></p><p class="version-tag" style="margin-top:14px">版本 v'+APP_VERSION+'</p></div></div>';
 }
 function bindAuth(){
   $("authToggle").onclick=function(){S.authMode=S.authMode==="login"?"signup":"login";render();};
@@ -648,12 +1035,22 @@ function bindProfileForm(){
   var b=$("pfSave");if(!b)return;
   b.onclick=async function(){
     var name=$("pfName").value.trim();if(!name){toast("請填寶寶名字");return;}
+    var birth=$("pfBirth").value,due=$("pfDue").value;
+    if(!birth){toast("請填出生日期");return;}
+    if(birth>todayStr()){toast("出生日期唔可以係未來");return;}
+    if(due&&due<birth){toast("預產期應該喺出生日期之後（早產先要填）；足月可以留空");return;}
+    var bw=$("pfBW").value?Number($("pfBW").value):null;
+    var bh=$("pfBH").value?Number($("pfBH").value):null;
+    var interval=Number($("pfInterval").value);
+    if(bw!=null&&!(bw>=0.3&&bw<=8)){toast("出生體重似乎填錯（公斤）");return;}
+    if(bh!=null&&!(bh>=20&&bh<=70)){toast("出生身高似乎填錯（厘米）");return;}
+    if(!(interval>=1&&interval<=8)){toast("餵奶提醒間隔要 1–8 小時");return;}
     b.disabled=true;
     var row={id:1,name:name,birth_date:$("pfBirth").value||null,sex:$("pfSex").value,
       birth_weight_kg:$("pfBW").value?Number($("pfBW").value):null,
       birth_height_cm:$("pfBH").value?Number($("pfBH").value):null,
       due_date:$("pfDue").value||null,
-      feed_interval_hours:Number($("pfInterval").value)||4,updated_at:new Date().toISOString()};
+      feed_interval_hours:interval,updated_at:new Date().toISOString()};
     var r=await sb.from("baby_profile").upsert(row);
     if(r.error){toast("儲存失敗："+r.error.message);b.disabled=false;return;}
     closeSheet();toast("已儲存");loadAll();
@@ -695,11 +1092,16 @@ function gasExerciseState(){
   return{kind:"suitable",
     text:"而家適合做排氣操（約 5–10 分鐘）：距上次飲奶已超過 1 小時，又未到下一餐。留意寶寶反應，抗拒就停。"};
 }
+function staleFeedEvent(){return S.events.find(function(e){return e.type==="feed"&&!e.ended_at&&Date.now()-new Date(e.occurred_at)>=3*3600000;});}
+function staleGasEvent(){return S.events.find(function(e){return isGasExercise(e)&&!e.ended_at&&!e.duration_min&&Date.now()-new Date(e.occurred_at)>=2*3600000;});}
 function homeView(){
   var feeds=todayEvents("feed"),diapers=todayEvents("diaper"),baths=todayEvents("bath"),solids=todayEvents("solid_food");
   var milk=feeds.reduce(function(s,e){return s+Number(e.amount_ml||0);},0);
   var sleepMin=0;S.events.filter(function(e){return e.type==="sleep"&&isToday(e.occurred_at);}).forEach(function(e){
-    var end=e.ended_at?new Date(e.ended_at):new Date();sleepMin+=Math.max(0,(end-new Date(e.occurred_at))/60000);});
+    var start=new Date(e.occurred_at);
+    var end=e.ended_at?new Date(e.ended_at):new Date();
+    end=new Date(Math.min(end.getTime(),start.getTime()+18*3600000));
+    sleepMin+=Math.max(0,(end-start)/60000);});
   var lastFeed=lastOf("feed"),lastDiaper=lastOf("diaper"),nf=nextFeed();
   var ongoingFeed=S.events.find(function(e){return e.type==="feed"&&!e.ended_at&&Date.now()-new Date(e.occurred_at)<3*3600000;});
   var ongoingSleep=ongoingSleepEvent();
@@ -714,6 +1116,10 @@ function homeView(){
     h+='<div class="notebox" style="margin-top:0">'+icon('sleep',18)+'瞓緊中：由 '+sleepStart+' 開始，已瞓 <b><span data-elapsed-live="'+ongoingSleep.occurred_at+'">'+elapsedLiveText(ongoingSleep.occurred_at)+'</span></b>'+(ongoingSleep.caregiver?'（'+esc(ongoingSleep.caregiver)+' 㩒開始）':'')+'。醒咗去「記錄」頁㩒醒佢。</div>';
   }
   if(ongoingFeed)h+='<div class="notebox" style="margin-top:0">'+icon('feed',18)+'飲緊奶：已飲 <b><span data-elapsed="'+ongoingFeed.occurred_at+'">—</span></b>（'+esc(ongoingFeed.caregiver||"")+' 開始）。飲完去「記錄」頁撳「飲完，記錄奶量」。</div>';
+  var staleFeed=staleFeedEvent();
+  if(staleFeed&&!ongoingFeed)h+='<div class="warnbox" style="margin-top:0">有一餐奶由 '+fmtDT(staleFeed.occurred_at)+' 開始計時但未記錄奶量，可能漏咗撳「飲完」。<div style="height:8px"></div><button class="btn" data-finish-feed="'+staleFeed.id+'">補記呢餐奶量</button></div>';
+  if(ongoingSleep&&Date.now()-new Date(ongoingSleep.occurred_at)>18*3600000)
+    h+='<div class="warnbox" style="margin-top:0">呢段睡眠計時已經超過 18 小時，可能漏咗撳「㩒醒佢」。去「記錄」頁撳醒佢嗰陣可以改返正確醒咗時間。</div>';
   h+='<div class="hero"><div class="hero-label">下次餵奶（約）</div>'+
     '<div class="hero-time">'+(nf?fmtTime(nf.at):"—")+'</div>'+
     '<div class="hero-count"><span id="countdown">'+(nf?(Date.now()>=nf.at?"已到時間！":"仲有 "+durText((nf.at-Date.now())/60000)):"記咗第一餐就會倒數")+'</span>'+
@@ -747,9 +1153,14 @@ function homeView(){
     '<p class="sub" style="margin:4px 0 0">上次做：'+(lastGas?ago(lastGas.occurred_at)+'（'+(isToday(lastGas.occurred_at)?fmtTime(lastGas.occurred_at):fmtDT(lastGas.occurred_at))+(lastGas.duration_min?'，做咗 '+durText(lastGas.duration_min):"")+'）':'未記錄')+'</p>'+
     '<div class="notebox">'+icon('activity',18)+esc(gasState.text)+
     (gasState.ongoing?' 已做 <b><span data-elapsed-live="'+gasState.ongoing.occurred_at+'">'+elapsedLiveText(gasState.ongoing.occurred_at)+'</span></b>。':'')+'</div>';
+  var staleGas=staleGasEvent();
   if(gasState.ongoing){
     h+='<button class="btn" data-stop-activity="'+gasState.ongoing.id+'">停止並記錄排氣操</button>'+
       '<button class="linkbtn" data-cancel-activity="'+gasState.ongoing.id+'">㩒錯咗？取消今次計時</button>';
+  }else if(staleGas){
+    h+='<div class="warnbox">有一次排氣操由 '+fmtDT(staleGas.occurred_at)+' 計時到而家未停止，可能漏咗撳停止。補記實際做咗幾多分鐘，或者取消今次。</div>'+
+      '<button class="btn" data-stop-activity="'+staleGas.id+'">補記排氣操分鐘</button>'+
+      '<button class="linkbtn" data-cancel-activity="'+staleGas.id+'">㩒錯咗？取消今次計時</button>';
   }else{
     h+='<button class="btn" data-start-activity>開始排氣操計時</button>'+
       '<button class="linkbtn" data-manual-activity>漏記咗？手動補記排氣操</button>';
@@ -785,7 +1196,8 @@ function homeView(){
     '<div style="height:10px"></div><button class="btn'+(pushOn?" ghost":"")+'" id="notifyBtn"'+(pushOn||S.pushStatus==="checking"?" disabled":"")+'>'+pushBtnText+'</button>'+
     (pushStatusText?'<p class="sub" style="margin:10px 0 0">'+esc(pushStatusText)+'</p>':"")+
     '<div style="height:10px"></div><button class="btn danger" id="logoutBtn">登出（'+esc(S.user.email||"")+'）</button>'+
-    '<p class="sub" style="margin:10px 0 0">提醒說明：'+(pushOn?"推播已開啟，就算閂咗頁，到餵奶時間都會彈通知；開住呢頁時亦會閃爍橫額同響聲。":"未開推播之前，只限開住呢頁先會閃爍橫額、響聲同彈通知，閂咗頁就收唔到；開咗推播先閂頁都收到。")+'</p></div>';
+    '<p class="sub" style="margin:10px 0 0">提醒說明：'+(pushOn?"推播已開啟，就算閂咗頁，到餵奶時間都會彈通知；開住呢頁時亦會閃爍橫額同響聲。":"未開推播之前，只限開住呢頁先會閃爍橫額、響聲同彈通知，閂咗頁就收唔到；開咗推播先閂頁都收到。")+'</p>'+
+    '<p class="version-tag" style="margin:10px 0 0">版本 v'+APP_VERSION+' · 有新版會自動更新</p></div>';
   return h;
 }
 function evtDetail(e){
@@ -810,7 +1222,7 @@ function evtDetail(e){
   return parts.join(" · ");
 }
 function evtRow(e){
-  var img=e.photo_path&&S.signed[e.photo_path]?'<br><img data-zoom="1" title="㩒放大" class="thumb" src="'+S.signed[e.photo_path]+'" alt="'+(e.type==="solid_food"?"副食品相片":"換尿片觀察相片")+'">':"";
+  var img=e.photo_path?photoImg(e.photo_path,e.type==="solid_food"?"副食品相片":"換尿片觀察相片","thumb"):"";
   return '<div class="evt"><div class="dot">'+icon(e.type)+'</div><div class="body"><b>'+TYPES[e.type].label+'</b> '+(evtDetail(e)?esc(evtDetail(e)):"")+
   '<div class="meta">'+fmtDT(e.occurred_at)+' · '+esc(e.caregiver||"")+' 記錄</div>'+img+'</div>'+
   '<button class="iconbtn" data-edit="'+e.id+'" aria-label="編輯"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button></div>';
@@ -837,7 +1249,7 @@ function displayEnd(e){
 function tlRow(e){
   var live=isLiveEvent(e),end=displayEnd(e);
   var detail=evtDetail(e).replace("飲緊…","").replace("瞓緊…","").replace("做緊…","").replace(/ · $/,"").trim();
-  var img=e.photo_path&&S.signed[e.photo_path]?'<img data-zoom="1" title="㩒放大" class="thumb" src="'+S.signed[e.photo_path]+'" alt="'+(e.type==="solid_food"?"副食品相片":"換尿片觀察相片")+'">':"";
+  var img=e.photo_path?photoImg(e.photo_path,e.type==="solid_food"?"副食品相片":"換尿片觀察相片","thumb"):"";
   return '<div class="tl-row" data-edit-row="'+e.id+'" role="button" tabindex="0" aria-label="編輯'+TYPES[e.type].label+'記錄">'+
     '<div class="tl-time">'+fmtTime(e.occurred_at)+
       (end&&fmtTime(end)!==fmtTime(e.occurred_at)?'<span class="tl-end">~ '+fmtTime(end)+'</span>':"")+'</div>'+
@@ -866,6 +1278,7 @@ function daySummaryChips(dayStr,dayEvents){
     var start=new Date(e.occurred_at);
     var dayEnd=new Date(dayStr+"T23:59:59");
     var end=e.ended_at?new Date(e.ended_at):new Date(Math.min(Date.now(),dayEnd.getTime()));
+    end=new Date(Math.min(end.getTime(),start.getTime()+18*3600000));
     sleepMin+=Math.max(0,(end-start)/60000);
   });
   if(sleepMin>=1)chips.push('<span class="sumchip">睡眠 <b>'+durText(sleepMin)+'</b></span>');
@@ -902,12 +1315,20 @@ function historyView(){
     h+='<button class="sleepbtn" data-start-sleep>開始瞓<span class="sleepsub">一按即刻計時，另一部手機即時見到瞓緊</span></button>'+
       '<button class="linkbtn" data-manual-sleep>漏記咗？手動補記睡眠</button>';
   }
+  var staleFeed2=staleFeedEvent();
+  if(staleFeed2&&!ongoingFeed)h+='<div class="warnbox">有一餐奶由 '+fmtDT(staleFeed2.occurred_at)+' 開始計時但未記錄奶量，可能漏咗撳「飲完」。<div style="height:8px"></div><button class="btn" data-finish-feed="'+staleFeed2.id+'">補記呢餐奶量</button></div>';
   var ongoingGas=ongoingActivityEvent();
+  var staleGas2=staleGasEvent();
+  if(staleGas2&&!ongoingGas){
+    h+='<div class="warnbox" style="margin:12px 0 0">有一次排氣操由 '+fmtDT(staleGas2.occurred_at)+' 計時到而家未停止，可能漏咗撳停止。'+
+      '<div style="height:8px"></div><button class="btn" data-stop-activity="'+staleGas2.id+'">補記排氣操分鐘</button>'+
+      '<button class="linkbtn" data-cancel-activity="'+staleGas2.id+'">㩒錯咗？取消今次計時</button></div>';
+  }
   if(ongoingGas){
     h+='<div class="banner" style="margin:12px 0 0">排氣操計時中：已做 <span data-elapsed-live="'+ongoingGas.occurred_at+'">'+elapsedLiveText(ongoingGas.occurred_at)+'</span>（'+esc(ongoingGas.caregiver||"")+' 開始）'+
       '<div style="height:8px"></div><button class="btn" data-stop-activity="'+ongoingGas.id+'">停止並記錄排氣操</button>'+
       '<button class="linkbtn" data-cancel-activity="'+ongoingGas.id+'">㩒錯咗？取消今次計時</button></div>';
-  }else{
+  }else if(!staleGas2){
     h+='<div style="height:12px"></div><button class="btn ghost" data-start-activity>開始排氣操計時</button>'+
       '<button class="linkbtn" data-manual-activity>漏記咗？手動補記排氣操</button>';
   }
@@ -965,6 +1386,7 @@ function sleepMinutesOn(dayStr,evts){
     var start=new Date(e.occurred_at);
     var dayEnd=new Date(dayStr+"T23:59:59");
     var end=e.ended_at?new Date(e.ended_at):new Date(Math.min(Date.now(),dayEnd.getTime()));
+    end=new Date(Math.min(end.getTime(),start.getTime()+18*3600000));
     mins+=Math.max(0,(end-start)/60000);
   });
   return mins;
@@ -1185,6 +1607,8 @@ function dayStats(dayStr){
 }
 function statsDayList(){
   var end=S.statsDay||todayStr(),range=S.statsRange||7;
+  if(end>todayStr())end=todayStr();
+  if(S.profile&&S.profile.birth_date&&end<S.profile.birth_date)end=S.profile.birth_date;
   var start=shiftDay(end,-(range-1));
   if(S.profile&&S.profile.birth_date&&start<S.profile.birth_date)start=S.profile.birth_date;
   var out=[],d=start;
@@ -1298,6 +1722,9 @@ function statsText(days,type){
 }
 function statsView(){
   var sel=S.statsDay||todayStr(),today=todayStr();
+  if(sel>today)sel=today;
+  if(S.profile&&S.profile.birth_date&&sel<S.profile.birth_date)sel=S.profile.birth_date;
+  S.statsDay=sel;
   var d=dayStats(sel),t=d.target,st=milkStatus(d.milk,t);
   var isT=sel===today;
   var title=isT?"今日":sel===shiftDay(today,-1)?"昨日":dayLabel(sel);
@@ -1418,14 +1845,27 @@ function inventorySheet(it){
   (it.id?'<div style="height:10px"></div><button class="btn danger" id="ivDel">刪除呢個項目</button>':"")+
   '<div style="height:10px"></div><button class="btn ghost" data-close>取消</button>');
   $("ivSave").onclick=async function(){
+    var btn=this;
     var name=$("ivName").value.trim();if(!name){toast("請填名稱");return;}
-    var row={name:name,quantity:Number($("ivQty").value)||0,unit:$("ivUnit").value.trim(),low_threshold:Number($("ivLow").value)||0,
-      auto_deduct:$("ivAuto").checked,deduct_event_type:$("ivType").value,deduct_amount:Number($("ivAmt").value)||1,updated_at:new Date().toISOString()};
+    var qty=$("ivQty").value===""?0:Number($("ivQty").value);
+    var low=$("ivLow").value===""?0:Number($("ivLow").value);
+    var amt=$("ivAmt").value===""?1:Number($("ivAmt").value);
+    if(!(qty>=0)||!(low>=0)){toast("數量同門檻唔可以係負數");return;}
+    if(!(amt>0&&amt<=1000)){toast("每次扣減要大過 0");return;}
+    btn.disabled=true;btn.textContent="儲存中…";
+    var row={name:name,quantity:qty,unit:$("ivUnit").value.trim(),low_threshold:low,
+      auto_deduct:$("ivAuto").checked,deduct_event_type:$("ivType").value,deduct_amount:amt,updated_at:new Date().toISOString()};
     var r=it.id?await sb.from("inventory_items").update(row).eq("id",it.id):await sb.from("inventory_items").insert(row);
-    if(r.error){toast("儲存失敗："+r.error.message);return;}
+    if(r.error){toast("儲存失敗："+r.error.message,5000);btn.disabled=false;btn.textContent="儲存";return;}
     closeSheet();toast("已儲存");loadAll();
   };
-  var del=$("ivDel");if(del)del.onclick=async function(){await sb.from("inventory_items").delete().eq("id",it.id);closeSheet();loadAll();};
+  var del=$("ivDel");if(del)del.onclick=async function(){
+    if(!armConfirm(del,"確定刪除？再㩒一次"))return;
+    del.disabled=true;
+    var r=await sb.from("inventory_items").delete().eq("id",it.id);
+    if(r.error){toast("刪除失敗："+r.error.message,5000);del.disabled=false;return;}
+    closeSheet();toast("已刪除");loadAll();
+  };
 }
 
 /* ---------- memories ---------- */
@@ -1439,9 +1879,9 @@ function memoriesView(){
     '<div style="height:12px"></div><button class="btn" id="memUpload">上傳相片</button>'+
     '<p class="sub" style="margin:10px 0 0">撳相片右上角星星，就會收入黃金記憶球。換尿片觀察相唔會入呢度。</p></div>';
   h+='<div class="card">'+(list.length?'<div class="photos">'+list.map(function(p){
-    return '<figure>'+(S.signed[p.path]?'<img data-zoom="1" title="㩒放大" src="'+S.signed[p.path]+'" alt="'+esc(p.caption||"寶寶相片")+'">':'<div class="empty">載入中…</div>')+
+    return '<figure>'+photoImg(p.path,p.caption||"寶寶相片","")+
     '<button class="star '+(p.starred?"on":"")+'" data-star="'+p.id+'" aria-label="黃金記憶球">'+(p.starred?"★":"☆")+'</button>'+
-    '<figcaption>'+fmtDate(p.taken_at||p.created_at)+(p.caption?" · "+esc(p.caption):"")+'<br>'+esc(p.caregiver||"")+' 上傳 <button data-photo-del="'+p.id+'" style="color:var(--bad);font-weight:700;min-height:32px;padding:2px 6px">刪除</button></figcaption></figure>';
+    '<figcaption>'+fmtDate(p.taken_at||p.created_at)+(p.caption?" · "+esc(p.caption):"")+'<br>'+esc(p.caregiver||"")+' 上傳 <button data-photo-del="'+p.id+'" style="color:var(--bad);font-weight:700;padding:2px 8px">刪除</button></figcaption></figure>';
   }).join("")+'</div>':'<div class="empty">'+(S.memTab==="star"?"未有黃金記憶球相片，撳相片上嘅星加精選。":"未有相片，上傳第一張寶寶相啦。")+'</div>')+'</div>';
   return h;
 }
@@ -1457,6 +1897,12 @@ function chipsField(id,options,val){
 function bindChips(id){var el=$(id);if(!el)return;el.querySelectorAll("button").forEach(function(b){b.onclick=function(){el.querySelectorAll("button").forEach(function(x){x.classList.remove("on");});b.classList.add("on");};});}
 function chipVal(id){var el=$(id);if(!el)return null;var on=el.querySelector("button.on");return on?on.dataset.val:null;}
 
+function numIn(id,label,min,max){
+  var el=$(id);if(!el||el.value==="")return null;
+  var v=Number(el.value);
+  if(!isFinite(v)||v<min||v>max)throw new Error(label+"似乎填錯，請檢查");
+  return v;
+}
 function eventSheet(type,existing,preset){
   var e=existing||preset||{};
   var when=e.occurred_at?localInput(e.occurred_at):localInput(new Date());
@@ -1477,12 +1923,12 @@ function eventSheet(type,existing,preset){
     '<div class="row"><div><label>份量（克／ml）</label><input id="evSolidAmt" type="number" inputmode="numeric" value="'+(e.amount_ml||"")+'" placeholder="例如 30"></div>'+
     '<div><label>食咗幾耐（分鐘，可選）</label><input id="evDur" type="number" inputmode="numeric" value="'+(e.duration_min||"")+'"></div></div>'+
     '<label>反應（過敏觀察）</label>'+chipsField("evReaction",reactions,reactions.indexOf(sn0.reaction)>=0?sn0.reaction:"未記錄")+
-    photoPicker("evPhotoSolid","副食品相片（可選）",{existingSrc:e.photo_path&&S.signed[e.photo_path]?S.signed[e.photo_path]:null,existingAlt:"副食品相"})+
+    photoPicker("evPhotoSolid","副食品相片（可選）",{existingPath:e.photo_path||null,existingAlt:"副食品相"})+
     '<div class="notebox">加固時機：一般以矯正月齡滿 4–6 個月、經醫生評估先開始加固，唔好淨睇實際月齡。第一次試新食物建議逐樣試，試完留意有冇紅疹、嘔、腫等過敏反應；呢度係參考資訊，唔代替醫生判斷，有唔妥盡快求醫。</div>';
   }
   if(type==="diaper"){
     h+='<label>尿片情況</label>'+chipsField("evDiaper",["濕片","便便","濕片＋便便","乾爽"],e.diaper_type||"濕片")+
-    photoPicker("evPhoto","尿片觀察相（可選，唔入回憶錄）",{existingSrc:e.photo_path&&S.signed[e.photo_path]?S.signed[e.photo_path]:null,existingAlt:"尿片觀察相"});
+    photoPicker("evPhoto","尿片觀察相（可選，唔入回憶錄）",{existingPath:e.photo_path||null,existingAlt:"尿片觀察相"});
   }
   if(type==="sleep"){
     h+='<label>醒咗時間（仲瞓緊就留空）</label><input type="datetime-local" id="evEnd" value="'+(e.ended_at?localInput(e.ended_at):"")+'">'+
@@ -1527,123 +1973,233 @@ function eventSheet(type,existing,preset){
     $("waterWarn").innerHTML=v>40?'<div class="warnbox">水溫過 40°C，有燙傷風險！加凍水降到 37–38°C 先沖。</div>':v>38?'<div class="warnbox">水溫偏高，建議降到 37–38°C。</div>':"";};
   var startBtn=$("evStartFeed");
   if(startBtn)startBtn.onclick=async function(){
-    startBtn.disabled=true;
-    var row={type:"feed",occurred_at:new Date().toISOString(),ended_at:null,caregiver:S.caregiver,feed_type:chipVal("evFeedType")};
-    var r=await sb.from("events").insert(row);
-    if(r.error){toast("失敗："+r.error.message);startBtn.disabled=false;return;}
-    S.filterDate=todayStr();
-    closeSheet();toast("開始計時，飲完記得撳「飲完」");loadAll();
+    if(S._busy.startFeed)return;
+    S._busy.startFeed=true;startBtn.disabled=true;startBtn.textContent="開始緊…";
+    try{
+      var open=await hasOpenEvent("feed",false);
+      if(open){toast("已經有一餐未記錄奶量，補記咗先再開始下一餐",5000);closeSheet();loadAll();return;}
+      var row={type:"feed",occurred_at:new Date().toISOString(),ended_at:null,caregiver:S.caregiver,feed_type:chipVal("evFeedType")};
+      var r=await sb.from("events").insert(row);
+      if(r.error)throw r.error;
+      S.filterDate=todayStr();
+      closeSheet();toast("開始計時，飲完記得撳「飲完」");loadAll();
+    }catch(e){
+      toast("失敗："+(e.message||e),5000);
+      startBtn.disabled=false;startBtn.textContent="開始飲奶計時";
+    }finally{S._busy.startFeed=false;}
   };
   $("evSave").onclick=async function(){
-    var btn=this;btn.disabled=true;btn.textContent="儲存中…";
+    var btn=this;
+    if(S._busy.evSave)return;
+    S._busy.evSave=true;
+    var origText=btn.textContent;
+    btn.disabled=true;btn.textContent="儲存中…";
+    var sheetBtns=document.querySelectorAll("#sheet button");
+    sheetBtns.forEach(function(b){if(b!==btn)b.disabled=true;});
+    var uploadedPath=null;
     try{
-      var row={type:type,occurred_at:new Date($("evWhen").value||Date.now()).toISOString(),
-        caregiver:existing?existing.caregiver:S.caregiver,note:$("evNote").value.trim()||null};
-      if(type==="feed"){row.feed_type=chipVal("evFeedType");row.amount_ml=$("evMl").value?Number($("evMl").value):null;
-        row.duration_min=$("evDur").value?Number($("evDur").value):null;
-        row.left_min=$("evLeft").value?Number($("evLeft").value):null;
-        row.right_min=$("evRight").value?Number($("evRight").value):null;
-        row.ended_at=existing&&existing.ended_at?existing.ended_at:(preset&&preset.finishNow?new Date().toISOString():(existing?existing.ended_at:new Date().toISOString()));}
-      if(type==="diaper"){row.diaper_type=chipVal("evDiaper");
-        var f=pickedPhotoFile("evPhoto");
-        if(f)row.photo_path=await uploadPhoto(f,"diaper");
-        else if(existing)row.photo_path=existing.photo_path;}
+      if(!$("evWhen").value)throw new Error("請填時間");
+      var occurred=new Date($("evWhen").value);
+      if(isNaN(occurred))throw new Error("時間唔正確");
+      if(type!=="appointment"&&occurred.getTime()>Date.now()+5*60000)
+        throw new Error("記錄時間唔可以係未來，請檢查日期時間");
+      if(type!=="appointment"&&S.profile&&S.profile.birth_date&&
+         todayStr(occurred)<S.profile.birth_date)
+        throw new Error("記錄日期早過出生日期，請檢查");
+      var noteText=$("evNote").value.trim();
+      var row={type:type,occurred_at:occurred.toISOString(),
+        caregiver:existing?existing.caregiver:S.caregiver,note:noteText||null};
+      if(type==="feed"){row.feed_type=chipVal("evFeedType");
+        row.amount_ml=numIn("evMl","奶量",0,2000);
+        row.duration_min=numIn("evDur","飲奶時間",0,180);
+        row.left_min=numIn("evLeft","左邊時間",0,180);
+        row.right_min=numIn("evRight","右邊時間",0,180);
+        row.ended_at=existing&&existing.ended_at?existing.ended_at
+          :((preset&&preset.finishNow)||!existing?new Date().toISOString():null);}
+      if(type==="diaper")row.diaper_type=chipVal("evDiaper");
       if(type==="solid_food"){
-        var food=$("evFood").value.trim();
+        var food=$("evFood").value.trim().replace(/｜/g,"／");
         if(!food)throw new Error("請填食物名稱");
-        row.amount_ml=$("evSolidAmt").value?Number($("evSolidAmt").value):null;
-        row.duration_min=$("evDur").value?Number($("evDur").value):null;
+        row.amount_ml=numIn("evSolidAmt","副食品份量",0,2000);
+        row.duration_min=numIn("evDur","食嘢時間",0,180);
         var reaction=chipVal("evReaction");
-        row.note=food+(reaction&&reaction!=="未記錄"?"｜反應："+reaction:"")+(row.note?"｜"+row.note:"");
-        var sf=pickedPhotoFile("evPhotoSolid");
-        if(sf)row.photo_path=await uploadPhoto(sf,"solid-food");
-        else if(existing)row.photo_path=existing.photo_path;
+        var rest=noteText.replace(/｜/g,"／");
+        row.note=food+(reaction&&reaction!=="未記錄"?"｜反應："+reaction:"")+(rest?"｜"+rest:"");
       }
       if(type==="sleep"){
         row.ended_at=$("evEnd").value?new Date($("evEnd").value).toISOString():null;
-        if(row.ended_at&&new Date(row.ended_at)<new Date(row.occurred_at))throw new Error("醒咗時間唔可以早過瞓著時間");
+        if(row.ended_at&&new Date(row.ended_at)<=occurred)throw new Error("醒咗時間要遲過瞓著時間");
+        if(row.ended_at&&new Date(row.ended_at)-occurred>24*3600000)
+          throw new Error("睡眠超過 24 小時，應該係日期填錯，請檢查瞓著同醒咗時間");
         var openSleep=ongoingSleepEvent();
         if(!row.ended_at&&openSleep&&(!existing||openSleep.id!==existing.id))throw new Error("已經有一筆瞓緊嘅記錄，唔使重複開始");
-        row.duration_min=row.ended_at?Math.max(0,Math.round((new Date(row.ended_at)-new Date(row.occurred_at))/60000)):null;
+        row.duration_min=row.ended_at?Math.max(0,Math.round((new Date(row.ended_at)-occurred)/60000)):null;
       }
-      if(type==="bath")row.water_temp_c=$("evWater").value?Number($("evWater").value):null;
-      if(type==="weight"){var wv2=$("evWeight").value?Number($("evWeight").value):null;
+      if(type==="bath")row.water_temp_c=numIn("evWater","水溫",20,50);
+      if(type==="weight"){var wv2=numIn("evWeight","體重",0.1,100);
         row.weight_kg=wv2==null?null:(chipVal("evUnit")==="磅"?Math.round(lbToKg(wv2)*1000)/1000:wv2);
-        row.height_cm=$("evHeight").value?Number($("evHeight").value):null;
-        row.head_cm=$("evHead").value?Number($("evHead").value):null;}
-      if(type==="activity"){row.duration_min=$("evDur").value?Number($("evDur").value):null;
+        if(row.weight_kg!=null&&!(row.weight_kg>=0.3&&row.weight_kg<=30))throw new Error("體重似乎填錯，請檢查單位");
+        row.height_cm=numIn("evHeight","身高",20,120);
+        row.head_cm=numIn("evHead","頭圍",20,70);
+        if(row.weight_kg==null&&row.height_cm==null&&row.head_cm==null)
+          throw new Error("請至少填體重、身高或者頭圍其中一樣");}
+      if(type==="activity"){row.duration_min=numIn("evDur","活動時間",1,180);
+        if(row.duration_min==null)throw new Error("請填做咗幾多分鐘");
         /* completed entries always carry ended_at (= start + duration) so
            "done" is queryable; a running timer has ended_at/duration_min null */
-        row.ended_at=new Date(new Date(row.occurred_at).getTime()+(row.duration_min||0)*60000).toISOString();
-        row.note=chipVal("evAct")+(row.note?"｜"+row.note:"");}
-      if(type==="temperature")row.temp_c=$("evTemp").value?Number($("evTemp").value):null;
+        row.ended_at=new Date(occurred.getTime()+row.duration_min*60000).toISOString();
+        row.note=chipVal("evAct")+(noteText?"｜"+noteText.replace(/｜/g,"／"):"");}
+      if(type==="temperature"){row.temp_c=numIn("evTemp","體溫",30,45);
+        if(row.temp_c==null)throw new Error("請填體溫");}
+      if((type==="medicine"||type==="note")&&!noteText)
+        throw new Error(type==="medicine"?"請喺備註寫藥名同份量":"請填備註內容");
+      /* photo upload last, after every validation, so a rejected form
+         never leaves an orphan file behind */
+      if(type==="diaper"||type==="solid_food"){
+        var f=pickedPhotoFile(type==="diaper"?"evPhoto":"evPhotoSolid");
+        if(f){uploadedPath=await uploadPhoto(f,type==="diaper"?"diaper":"solid-food");
+          row.photo_path=uploadedPath;}
+        else if(existing)row.photo_path=existing.photo_path;
+      }
       var r=existing?await sb.from("events").update(row).eq("id",existing.id):await sb.from("events").insert(row);
       if(r.error)throw r.error;
+      /* replaced photo: remove the old file only after the row points
+         at the new one, so a failed save never breaks the record */
+      if(uploadedPath&&existing&&existing.photo_path&&existing.photo_path!==uploadedPath)
+        await removePhotoQuiet(existing.photo_path);
       if(!existing)await autoDeduct(type);
-      S.filterDate=todayStr(new Date(row.occurred_at));
+      S.filterDate=todayStr(occurred);
       closeSheet();toast("已記錄，另一邊即時睇到");loadAll();
-    }catch(err){toast("儲存失敗："+(err.message||err));btn.disabled=false;btn.textContent="再試一次";}
+    }catch(err){
+      if(uploadedPath)await removePhotoQuiet(uploadedPath);
+      toast("儲存失敗："+(err.message||err),6000);
+      btn.disabled=false;btn.textContent=origText;
+      sheetBtns.forEach(function(b){b.disabled=false;});
+    }finally{S._busy.evSave=false;}
   };
   var del=$("evDel");
   if(del)del.onclick=async function(){
-    if(existing.photo_path)await sb.storage.from("baby-photos").remove([existing.photo_path]);
-    var r=await sb.from("events").delete().eq("id",existing.id);
-    if(r.error){toast("刪除失敗："+r.error.message);return;}
-    closeSheet();toast("已刪除");loadAll();
+    if(S._busy.evDel)return;
+    if(!armConfirm(del,"確定刪除？再㩒一次"))return;
+    S._busy.evDel=true;del.disabled=true;del.textContent="刪除緊…";
+    try{
+      /* row first: if this fails the photo is still attached and visible */
+      var r=await sb.from("events").delete().eq("id",existing.id);
+      if(r.error)throw r.error;
+      if(existing.photo_path)await removePhotoQuiet(existing.photo_path);
+      closeSheet();toast("已刪除");loadAll();
+    }catch(e){
+      toast("刪除失敗："+(e.message||e),5000);
+      del.disabled=false;del.textContent="刪除呢筆記錄";
+    }finally{S._busy.evDel=false;}
   };
 }
 
 /* ---------- sleep one-tap timer ---------- */
 async function startSleep(btn){
+  if(S._busy.sleep)return;
   if(ongoingSleepEvent()){toast("已經瞓緊，唔使再開始");render();return;}
+  S._busy.sleep=true;
   if(btn){btn.disabled=true;btn.textContent="開始緊…";}
-  var r=await sb.from("events").insert({type:"sleep",occurred_at:new Date().toISOString(),ended_at:null,duration_min:null,caregiver:S.caregiver});
-  if(r.error){toast("開始瞓失敗："+r.error.message);render();return;}
-  S.filterDate=todayStr();
-  toast("瞓著啦，開始計時");
-  await loadAll();
+  try{
+    var open=await hasOpenEvent("sleep",false);
+    if(open){toast("另一邊已經㩒咗開始瞓");await loadAll({forceRender:true});return;}
+    var r=await sb.from("events").insert({type:"sleep",occurred_at:new Date().toISOString(),ended_at:null,duration_min:null,caregiver:S.caregiver});
+    if(r.error)throw r.error;
+    S.filterDate=todayStr();
+    toast("瞓著啦，開始計時");
+    await loadAll({forceRender:true});
+  }catch(e){
+    toast("開始瞓失敗："+(e.message||e),5000);render();
+  }finally{S._busy.sleep=false;}
 }
 async function wakeSleep(id,btn){
+  if(S._busy.sleep)return;
   var e=S.events.find(function(x){return x.id===id;});
+  /* forgotten for over 18h: let the parent correct the wake time
+     instead of recording an impossible sleep */
+  if(e&&Date.now()-new Date(e.occurred_at)>18*3600000){
+    eventSheet("sleep",Object.assign({},e,{ended_at:new Date().toISOString()}));
+    toast("呢段睡眠計時好耐，請改返正確醒咗時間再儲存",6000);
+    return;
+  }
+  S._busy.sleep=true;
   var now=new Date();
   var mins=e?Math.max(0,Math.round((now-new Date(e.occurred_at))/60000)):null;
   if(btn){btn.disabled=true;btn.textContent="記錄緊…";}
-  var r=await sb.from("events").update({ended_at:now.toISOString(),duration_min:mins}).eq("id",id);
-  if(r.error){toast("起床記錄失敗："+r.error.message);render();return;}
-  if(e){e.ended_at=now.toISOString();e.duration_min=mins;}
-  toast("瞓醒啦"+(mins!=null?"，瞓咗 "+durText(mins):""));
-  render();loadAll();
+  try{
+    var r=await sb.from("events").update({ended_at:now.toISOString(),duration_min:mins})
+      .eq("id",id).is("ended_at",null).select("id");
+    if(r.error)throw r.error;
+    if(!r.data||!r.data.length){toast("另一邊已經記錄咗醒");await loadAll({forceRender:true});return;}
+    if(e){e.ended_at=now.toISOString();e.duration_min=mins;}
+    toast("瞓醒啦"+(mins!=null?"，瞓咗 "+durText(mins):""));
+    render();loadAll();
+  }catch(err){
+    toast("起床記錄失敗："+(err.message||err),5000);render();
+  }finally{S._busy.sleep=false;}
 }
 
 /* ---------- 排氣操 timer: type='activity', note='排氣操',
    occurred_at=start, ended_at=stop, duration_min=minutes ---------- */
 async function startActivity(btn){
-  if(ongoingActivityEvent()){toast("排氣操計時中，唔使再開始");render();return;}
+  if(S._busy.activity)return;
+  if(ongoingActivityEvent()||staleGasEvent()){toast("排氣操計時中，唔使再開始");render();return;}
+  S._busy.activity=true;
   if(btn){btn.disabled=true;btn.textContent="開始緊…";}
-  var r=await sb.from("events").insert({type:"activity",occurred_at:new Date().toISOString(),
-    ended_at:null,duration_min:null,note:"排氣操",caregiver:S.caregiver});
-  if(r.error){toast("開始排氣操失敗："+r.error.message);render();return;}
-  S.filterDate=todayStr();
-  toast("開始排氣操計時，另一邊即時見到");
-  await loadAll();
+  try{
+    var open=await hasOpenEvent("activity",true);
+    if(open){toast("另一邊已經開始咗排氣操計時");await loadAll({forceRender:true});return;}
+    var r=await sb.from("events").insert({type:"activity",occurred_at:new Date().toISOString(),
+      ended_at:null,duration_min:null,note:"排氣操",caregiver:S.caregiver});
+    if(r.error)throw r.error;
+    S.filterDate=todayStr();
+    toast("開始排氣操計時，另一邊即時見到");
+    await loadAll({forceRender:true});
+  }catch(e){
+    toast("開始排氣操失敗："+(e.message||e),5000);render();
+  }finally{S._busy.activity=false;}
 }
 async function stopActivity(id,btn){
+  if(S._busy.activity)return;
   var e=S.events.find(function(x){return x.id===id;});
+  /* forgotten timer: ask for the real minutes instead of recording hours */
+  if(e&&Date.now()-new Date(e.occurred_at)>=2*3600000){
+    eventSheet("activity",Object.assign({},e,{duration_min:null}));
+    toast("呢次計時好耐，請填返實際做咗幾多分鐘",6000);
+    return;
+  }
+  S._busy.activity=true;
   var now=new Date();
   var mins=e?Math.max(1,Math.round((now-new Date(e.occurred_at))/60000)):null;
   if(btn){btn.disabled=true;btn.textContent="記錄緊…";}
-  var r=await sb.from("events").update({ended_at:now.toISOString(),duration_min:mins}).eq("id",id);
-  if(r.error){toast("停止排氣操失敗："+r.error.message);render();return;}
-  if(e){e.ended_at=now.toISOString();e.duration_min=mins;}
-  toast("排氣操完成"+(mins!=null?"，做咗 "+durText(mins):""));
-  render();loadAll();
+  try{
+    var r=await sb.from("events").update({ended_at:now.toISOString(),duration_min:mins})
+      .eq("id",id).is("ended_at",null).select("id");
+    if(r.error)throw r.error;
+    if(!r.data||!r.data.length){toast("另一邊已經停止咗計時");await loadAll({forceRender:true});return;}
+    if(e){e.ended_at=now.toISOString();e.duration_min=mins;}
+    toast("排氣操完成"+(mins!=null?"，做咗 "+durText(mins):""));
+    render();loadAll();
+  }catch(err){
+    toast("停止排氣操失敗："+(err.message||err),5000);render();
+  }finally{S._busy.activity=false;}
 }
 async function cancelActivity(id,btn){
+  if(S._busy.activity)return;
+  if(btn&&!armConfirm(btn,"確定取消？再㩒一次"))return;
+  S._busy.activity=true;
   if(btn)btn.disabled=true;
-  var r=await sb.from("events").delete().eq("id",id);
-  if(r.error){toast("取消失敗："+r.error.message);render();return;}
-  toast("已取消今次排氣操計時");
-  loadAll();
+  try{
+    var r=await sb.from("events").delete().eq("id",id)
+      .is("ended_at",null).is("duration_min",null).select("id");
+    if(r.error)throw r.error;
+    if(!r.data||!r.data.length){toast("呢次計時已經俾另一邊處理咗");await loadAll({forceRender:true});return;}
+    toast("已取消今次排氣操計時");
+    loadAll({forceRender:true});
+  }catch(e){
+    toast("取消失敗："+(e.message||e),5000);render();
+  }finally{S._busy.activity=false;}
 }
 
 /* ---------- view bindings ---------- */
@@ -1686,11 +2242,16 @@ function bindView(){
   document.querySelectorAll("[data-finish-sleep]").forEach(function(b){b.onclick=function(){wakeSleep(b.dataset.finishSleep,b);};});
   document.querySelectorAll("[data-finish-feed]").forEach(function(b){b.onclick=function(){
     var e=S.events.find(function(x){return x.id===b.dataset.finishFeed;});if(!e)return;
-    var mins=Math.max(1,Math.round((Date.now()-new Date(e.occurred_at))/60000));
-    eventSheet("feed",Object.assign({},e,{duration_min:mins}),{finishNow:true});};});
+    var mins=Math.round((Date.now()-new Date(e.occurred_at))/60000);
+    eventSheet("feed",Object.assign({},e,{duration_min:mins>=1&&mins<=180?mins:null}),{finishNow:true});};});
   var ep=$("editProfile");if(ep)ep.onclick=function(){openSheet('<h2>寶寶資料</h2>'+profileForm(S.profile)+'<div style="height:10px"></div><button class="btn ghost" data-close>取消</button>');bindProfileForm();};
   var ub=$("unitBtn");if(ub)ub.onclick=function(){S.unit=S.unit==="kg"?"lb":"kg";localStorage.setItem("unit",S.unit);render();};
-  var lo=$("logoutBtn");if(lo)lo.onclick=async function(){await sb.auth.signOut();};
+  var lo=$("logoutBtn");if(lo)lo.onclick=async function(){
+    lo.disabled=true;
+    closeSheet();closeLightbox();
+    S.signed={};S.signedAt={};S.signFailed={};S.dueNotifiedFor=null;
+    await sb.auth.signOut();
+  };
   var nb=$("notifyBtn");
   if(nb){
     if(S.pushStatus==="unknown")refreshPushStatus();
@@ -1723,27 +2284,75 @@ function bindView(){
     inventorySheet(S.inventory.find(function(i){return i.id===b.dataset.invEdit;}));};});
   [["data-inv-plus",1],["data-inv-minus",-1]].forEach(function(pair){
     document.querySelectorAll("["+pair[0]+"]").forEach(function(b){b.onclick=async function(){
-      var it=S.inventory.find(function(i){return i.id===b.getAttribute(pair[0]);});if(!it)return;
-      await sb.from("inventory_items").update({quantity:Math.max(0,Number(it.quantity)+pair[1]),updated_at:new Date().toISOString()}).eq("id",it.id);loadAll();};});
+      var id=b.getAttribute(pair[0]),key="inv"+id;
+      if(S._busy[key])return;
+      S._busy[key]=true;b.disabled=true;
+      try{
+        var cur=await sb.from("inventory_items").select("quantity").eq("id",id).maybeSingle();
+        if(cur.error)throw cur.error;
+        if(!cur.data)throw new Error("項目已被刪除");
+        var q=Math.max(0,Number(cur.data.quantity||0)+pair[1]);
+        var r=await sb.from("inventory_items").update({quantity:q,updated_at:new Date().toISOString()}).eq("id",id);
+        if(r.error)throw r.error;
+        await loadAll();
+      }catch(e){toast("更新庫存失敗："+(e.message||e),5000);render();}
+      finally{S._busy[key]=false;}
+    };});
   });
   document.querySelectorAll("[data-star]").forEach(function(b){b.onclick=async function(){
     var p=S.photos.find(function(x){return x.id===b.dataset.star;});if(!p)return;
-    await sb.from("photos").update({starred:!p.starred}).eq("id",p.id);loadAll();};});
+    var key="star"+p.id;if(S._busy[key])return;
+    S._busy[key]=true;b.disabled=true;
+    try{
+      var r=await sb.from("photos").update({starred:!p.starred}).eq("id",p.id);
+      if(r.error)throw r.error;
+      p.starred=!p.starred;render();loadAll();
+    }catch(e){toast("更新失敗："+(e.message||e),5000);render();}
+    finally{S._busy[key]=false;}
+  };});
   document.querySelectorAll("[data-photo-del]").forEach(function(b){b.onclick=async function(){
     var p=S.photos.find(function(x){return x.id===b.dataset.photoDel;});if(!p)return;
-    await sb.storage.from("baby-photos").remove([p.path]);
-    await sb.from("photos").delete().eq("id",p.id);toast("相片已刪除");loadAll();};});
-  var mu=$("memUpload");if(mu)mu.onclick=async function(){
-    var files=pickedFiles("memFiles");if(!files.length){toast("先㩒「加相」揀相");return;}
-    mu.disabled=true;mu.textContent="上傳中…";
+    if(!armConfirm(b,"確定刪除？再㩒"))return;
+    var key="photodel"+p.id;if(S._busy[key])return;
+    S._busy[key]=true;b.disabled=true;b.textContent="刪除緊…";
     try{
-      for(var i=0;i<files.length;i++){
-        var path=await uploadPhoto(files[i],"memories");
-        var r=await sb.from("photos").insert({path:path,taken_at:new Date().toISOString(),caption:$("memCaption").value.trim()||null,starred:false,caregiver:S.caregiver});
+      var r=await sb.from("photos").delete().eq("id",p.id);
+      if(r.error)throw r.error;
+      await removePhotoQuiet(p.path);
+      toast("相片已刪除");loadAll();
+    }catch(e){toast("刪除失敗："+(e.message||e),5000);render();}
+    finally{S._busy[key]=false;}
+  };});
+  var mu=$("memUpload");if(mu)mu.onclick=async function(){
+    if(S._busy.memUpload)return;
+    var files=pickedFiles("memFiles");if(!files.length){toast("先㩒「加相」揀相");return;}
+    var caption=$("memCaption")?$("memCaption").value.trim()||null:null;
+    S._busy.memUpload=true;
+    mu.disabled=true;mu.textContent="上傳中…（0/"+files.length+"）";
+    var done=0,failed=0,lastErr=null;
+    for(var i=0;i<files.length;i++){
+      var path=null;
+      try{
+        path=await uploadPhoto(files[i],"memories");
+        var r=await sb.from("photos").insert({path:path,taken_at:new Date().toISOString(),caption:caption,starred:false,caregiver:S.caregiver});
         if(r.error)throw r.error;
+        done++;
+      }catch(err){
+        failed++;lastErr=err;
+        if(path)await removePhotoQuiet(path);
       }
-      toast("相片已上傳");loadAll();
-    }catch(err){toast("上傳失敗："+(err.message||err));mu.disabled=false;mu.textContent="上傳相片";}
+      mu.textContent="上傳中…（"+(i+1)+"/"+files.length+"）";
+    }
+    S._busy.memUpload=false;
+    if(done){
+      var cap=$("memCaption");if(cap)cap.value="";
+      var inp=$("memFiles");if(inp)inp.value="";
+      toast(failed?"已上傳 "+done+" 張，"+failed+" 張失敗，請再試失敗嗰啲":"相片已上傳",failed?6000:2800);
+      loadAll({forceRender:true});
+    }else{
+      toast("上傳失敗："+((lastErr&&lastErr.message)||lastErr||"未知錯誤"),6000);
+      mu.disabled=false;mu.textContent="上傳相片";
+    }
   };
 }
 
@@ -1844,6 +2453,21 @@ function beep(){try{var ctx=new (window.AudioContext||window.webkitAudioContext)
   g.gain.setValueAtTime(0.18,ctx.currentTime+t);g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+t+0.3);
   o.start(ctx.currentTime+t);o.stop(ctx.currentTime+t+0.32);});}catch(e){}}
 setInterval(function(){
+  var todayNow=todayStr();
+  if(S._today&&todayNow!==S._today){
+    var prevDay=S._today;S._today=todayNow;
+    if(S.filterDate===prevDay)S.filterDate=todayNow;
+    if(S.statsDay===prevDay)S.statsDay=todayNow;
+    if(S.multiTo===prevDay){S.multiTo=todayNow;if(S.multiFrom)S.multiFrom=shiftDay(S.multiFrom,1);}
+    if(S.user)loadAll();else render();
+  }
+  if(S.user&&!document.hidden&&(!S._lastSignCheck||Date.now()-S._lastSignCheck>60000)){
+    S._lastSignCheck=Date.now();signPhotos();
+  }
+  if(S._pendingRender&&!hasPickedFiles()){S._pendingRender=false;render();}
+  if(S._updatePendingKey&&(!S._lastUpdateApply||Date.now()-S._lastUpdateApply>5000)){
+    S._lastUpdateApply=Date.now();tryApplyPendingUpdate();
+  }
   document.querySelectorAll("[data-elapsed]").forEach(function(el){
     el.textContent=durText((Date.now()-new Date(el.dataset.elapsed))/60000);});
   document.querySelectorAll("[data-elapsed-live]").forEach(function(el){
@@ -1868,16 +2492,49 @@ setInterval(function(){
   }
 },1000);
 
+function onForeground(){
+  checkForUpdate();
+  if(S._swReg&&S._swReg.update)S._swReg.update().catch(function(){});
+  if(!S.user)return;
+  signPhotos();
+  if(!S._lastLoadAt||Date.now()-S._lastLoadAt>20000)loadAll();
+  tryApplyPendingUpdate();
+}
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState==="visible")onForeground();
+});
+window.addEventListener("pageshow",function(ev){if(ev.persisted)onForeground();});
+window.addEventListener("online",function(){
+  checkForUpdate();
+  if(S.user){signPhotos();loadAll();}
+});
+
 /* ---------- boot ---------- */
 (async function(){
+  stripUpdateParams();
+  registerServiceWorkerForUpdates();
+  setTimeout(function(){checkForUpdate(true);},1200);
   if(!sb){S.loading=false;render();return;}
-  var r=await sb.auth.getSession();
-  S.user=r.data.session?r.data.session.user:null;
   sb.auth.onAuthStateChange(function(_ev,session){
     var was=S.user;S.user=session?session.user:null;
     if(S.user&&(!was||was.id!==S.user.id)){subscribeRealtime();loadAll();}
-    else if(!S.user){S.profile=null;S.events=[];S.inventory=[];S.photos=[];S.loading=false;render();}
+    else if(!S.user){
+      S.profile=null;S.events=[];S.inventory=[];S.photos=[];
+      S.signed={};S.signedAt={};S.signFailed={};S.dueNotifiedFor=null;
+      S.loading=false;closeSheet();closeLightbox();render();
+    }
   });
+  try{
+    var r=await sb.auth.getSession();
+    if(r.error)throw r.error;
+    S.user=r.data.session?r.data.session.user:null;
+  }catch(e){
+    console.error(e);
+    S.loading=false;
+    S.loadError=(e&&e.message)||String(e);
+    render();
+    return;
+  }
   if(S.user){subscribeRealtime();loadAll();}
   else{S.loading=false;render();}
 })();
